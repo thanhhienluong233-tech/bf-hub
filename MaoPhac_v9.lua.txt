@@ -1,0 +1,2645 @@
+--[[
+    ====================================================================
+    MAOPHAC HUB v9 — PURE LIQUID GLASS EDITION (BLOX FRUITS UPDATE 30)
+    Tối ưu mượt 60FPS cho Arceus X NEO (Android / iOS / PC)
+    ====================================================================
+    Nâng cấp trọng tâm trong v9:
+    1. BAY MƯỢT 60FPS & HẠ THẤP CHỐNG GIẬT NGƯỢC (ANTI-RUBBERBAND):
+       - Chuyển toàn bộ động cơ bay & quỹ đạo sang RunService.Heartbeat
+         tính theo từng khung hình (dt), hạ độ cao lơ lửng mặc định xuống
+         4.5 studs, bán kính quỹ đạo 7.5 studs, tốc độ chuẩn 250 studs/s
+         kèm PlatformStand khóa trọng lực -> Hết hẳn khựng & giật lại.
+    2. FARM SIÊU MƯỢT (DECOUPLED COMBAT + SIMULATION RADIUS):
+       - Tách bộ não chọn mục tiêu khỏi vòng lặp di chuyển/đánh 60FPS,
+         khóa SimulationRadius giúp gom quái đứng im một cụm không bị
+         giật ngược về vị trí cũ.
+    3. GIAO DIỆN THUẦN LIQUID GLASS (APPLE visionOS / iOS 26 STYLE):
+       - Kính mờ đa lớp (Frosted Acrylic), khúc xạ viền kính ánh sáng
+         chéo (Specular Rim Refraction UIGradient), đổ bóng chiều sâu,
+         nút gạt phát sáng, thanh trượt mượt & thông báo Toast kính mờ.
+    4. BẢO TOÀN & NÂNG CẤP 100% TÍNH NĂNG:
+       - Cày cấp 1 -> 2800, 40 Bí Mật Sea 1 lên Lv 3000, Magnet M1 & Scrap,
+         Farm 13 Nguyên Liệu, Dojo Belt, Tộc Draco, Leviathan 4 giai đoạn,
+         Đảo Tiền Sử, Kitsune, Mirage, Sea Beast, Terror Shark, Ship Raid,
+         Auto Raid, Auto Bounty Kép, ESP 5 lớp, ACP tự giữ sau hồi sinh.
+    ====================================================================
+]]
+
+if not game:IsLoaded() then
+    game.Loaded:Wait()
+end
+
+pcall(function()
+    if getgenv().MaoPhacV9_Cleanup then
+        getgenv().MaoPhacV9_Cleanup()
+    end
+end)
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TeleportService = game:GetService("TeleportService")
+local HttpService = game:GetService("HttpService")
+local VirtualUser = game:GetService("VirtualUser")
+local VirtualInputManager = game:GetService("VirtualInputManager")
+local Lighting = game:GetService("Lighting")
+local Workspace = game:GetService("Workspace")
+local CoreGui = game:GetService("CoreGui")
+
+local LocalPlayer = Players.LocalPlayer
+local Camera = Workspace.CurrentCamera
+local PlaceId = game.PlaceId
+
+local World1 = (PlaceId == 2753915549 or PlaceId == 85211729168715)
+local World2 = (PlaceId == 4442272183 or PlaceId == 79091703265657)
+local World3 = (PlaceId == 7449423635 or PlaceId == 100117331123089)
+
+local Connections = {}
+local function AddConn(conn)
+    table.insert(Connections, conn)
+    return conn
+end
+
+-- ====================================================================
+-- 1. CẤU HÌNH & TỰ ĐỘNG LƯU JSON
+-- ====================================================================
+local ConfigFolder = "MaoPhacHub"
+local ConfigFile = ConfigFolder .. "/MaoPhac_v9_Config.json"
+
+local DefaultConfig = {
+    -- Tab 1: Cày Cấp & Quái (Update 30)
+    AutoFarmLevel = false,
+    Auto40Secrets = false,
+    AutoUnlockWorldMap = false,
+    AutoMasteryFarm = false,
+    MasteryType = "Blox Fruit",
+    MasteryHealthPct = 25,
+    AutoFruitM1 = false,
+    AutoMagnetScrap = false,
+    SelectedWeapon = "Melee",
+    FastAttack = true,
+    BringMob = true,
+    OrbitMode = true,
+    FlySpeed = 250,
+    OrbitRadius = 7.5,
+    OrbitSpeed = 4.2,
+    FarmHeight = 4.5,
+    AutoStats = false,
+    StatTarget = "Melee",
+    StatPointsPerTick = 3,
+
+    -- Tab 2: Boss, Sự Kiện & Endgame
+    SelectedBoss = "Rip Indra",
+    AutoBossSelect = false,
+    AutoAllBosses = false,
+    AutoHourlyMagnetEvent = false,
+    AutoEliteHunter = false,
+    AutoCakePrince = false,
+    AutoDoughKing = false,
+    AutoRipIndra = false,
+    AutoDojoBelt = false,
+    AutoDracoRace = false,
+    AutoMirageGear = false,
+    AutoFarmMaterials = false,
+    SelectedMaterial = "Scrap Metal",
+    AutoRandomBones = false,
+
+    -- Tab 3: Biển, Leviathan & Thuyền
+    AutoLeviathan = false,
+    AutoBribeSpy = false,
+    AutoSpawnBeastHunter = false,
+    AutoPrehistoricIsland = false,
+    AutoKitsuneShrine = false,
+    AutoSeaBeast = false,
+    AutoTerrorShark = false,
+    AutoShipRaid = false,
+    RaycastBoatPilot = true,
+    AutoReSeatBoat = true,
+    BoatSpeed = 275,
+
+    -- Tab 4: Trái, Rương & Raid
+    AutoCollectFruit = false,
+    AutoStoreFruit = false,
+    AutoRandomFruit = false,
+    AutoMagnetGacha = false,
+    AutoCollectChest = false,
+    AutoHopChest = false,
+    SelectedRaidChip = "Flame",
+    AutoBuyChip = false,
+    AutoStartRaid = false,
+    AutoKillAuraRaid = false,
+    AutoAwakenMove = false,
+
+    -- Tab 5: PvP & Auto Bounty
+    AutoBountyHunt = false,
+    AutoBountyHop = false,
+    ComboUseMelee = true,
+    ComboUseFruit = true,
+    ComboUseSword = true,
+    ComboUseGun = false,
+    SilentAimPredict = true,
+    HitboxExpander = false,
+    HitboxSize = 16,
+    AutoSafeEscape = false,
+    SafeEscapeHP = 30,
+    AutoBusoHaki = true,
+    AutoKenHaki = false,
+    AutoRaceV3 = false,
+    AutoRaceV4 = false,
+
+    -- Tab 6: Dịch Chuyển & Cửa Hàng
+    SelectedIslandTP = "Middle Town (Gacha & Secrets Master)",
+
+    -- Tab 7: Di Chuyển (ACP), ESP & Giao Diện
+    CustomSpeed = 65,
+    CustomJump = 110,
+    CustomDash = 90,
+    MobilityApplied = false,
+    InfiniteEnergy = false,
+    WalkOnWater = false,
+    NoClip = false,
+    ESP_Players = false,
+    ESP_Fruits = false,
+    ESP_Chests = false,
+    ESP_Bosses = false,
+    ESP_Islands = false,
+    RareEventAlert = true,
+    FPSBoost = false,
+    AutoRejoin = true,
+    Theme = "Crystal Frost"
+}
+
+local Config = {}
+for k, v in pairs(DefaultConfig) do
+    Config[k] = v
+end
+
+local function SaveConfig()
+    pcall(function()
+        if makefolder and isfolder and not isfolder(ConfigFolder) then
+            makefolder(ConfigFolder)
+        end
+        if writefile then
+            writefile(ConfigFile, HttpService:JSONEncode(Config))
+        end
+    end)
+end
+
+local function LoadConfig()
+    pcall(function()
+        if isfile and readfile and isfile(ConfigFile) then
+            local raw = readfile(ConfigFile)
+            local decoded = HttpService:JSONDecode(raw)
+            if type(decoded) == "table" then
+                for k, v in pairs(decoded) do
+                    if DefaultConfig[k] ~= nil then
+                        Config[k] = v
+                    end
+                end
+            end
+        end
+    end)
+end
+LoadConfig()
+
+-- ====================================================================
+-- 2. REMOTE, NHÂN VẬT, XẢ CHIÊU KÉP & SMART HOP CHỐNG LIMIT
+-- ====================================================================
+local CommF_ = nil
+pcall(function()
+    CommF_ = ReplicatedStorage:WaitForChild("Remotes", 10):WaitForChild("CommF_", 10)
+end)
+
+local function InvokeCommF(...)
+    if not CommF_ then
+        pcall(function()
+            CommF_ = ReplicatedStorage.Remotes.CommF_
+        end)
+    end
+    if CommF_ then
+        local ok, res = pcall(function(...)
+            return CommF_:InvokeServer(...)
+        end, ...)
+        if ok then return res end
+    end
+    return nil
+end
+
+local function GetChar()
+    local char = LocalPlayer.Character
+    if not char then return nil, nil, nil end
+    local hrp = char:FindFirstChild("HumanoidRootPart")
+    local hum = char:FindFirstChildOfClass("Humanoid")
+    return char, hrp, hum
+end
+
+local function ApplyMobilitySettings()
+    local char, _, hum = GetChar()
+    if not char or not hum then return end
+    if Config.MobilityApplied then
+        hum.WalkSpeed = Config.CustomSpeed
+        hum.JumpPower = Config.CustomJump
+        hum.UseJumpPower = true
+        pcall(function()
+            char:SetAttribute("DashLength", Config.CustomDash)
+        end)
+    else
+        hum.WalkSpeed = 16
+        hum.JumpPower = 50
+        pcall(function()
+            char:SetAttribute("DashLength", 20)
+        end)
+    end
+end
+
+AddConn(LocalPlayer.CharacterAdded:Connect(function()
+    task.wait(0.8)
+    ApplyMobilitySettings()
+end))
+
+-- Xả chiêu kép (Mobile Touch GUI + Remote/Key)
+local KeyToEnum = {
+    Z = Enum.KeyCode.Z,
+    X = Enum.KeyCode.X,
+    C = Enum.KeyCode.C,
+    V = Enum.KeyCode.V,
+    F = Enum.KeyCode.F
+}
+
+local function CastSkillDual(keyLetter, targetPos)
+    pcall(function()
+        local mainGui = LocalPlayer:FindFirstChild("PlayerGui") and LocalPlayer.PlayerGui:FindFirstChild("Main")
+        local skillsFrame = mainGui and mainGui:FindFirstChild("Skills")
+        if skillsFrame then
+            for _, btn in ipairs(skillsFrame:GetDescendants()) do
+                if (btn:IsA("TextButton") or btn:IsA("ImageButton")) and (btn.Name == keyLetter or btn.Name:find(keyLetter)) then
+                    if firesignal then
+                        pcall(function() firesignal(btn.MouseButton1Click) end)
+                        pcall(function() firesignal(btn.Activated) end)
+                    end
+                end
+            end
+        end
+    end)
+
+    pcall(function()
+        local char = LocalPlayer.Character
+        local tool = char and char:FindFirstChildOfClass("Tool")
+        if tool then
+            local rem = tool:FindFirstChildWhichIsA("RemoteEvent", true)
+            if rem and targetPos then
+                rem:FireServer(targetPos)
+            end
+        end
+        local enumKey = KeyToEnum[keyLetter]
+        if enumKey then
+            VirtualInputManager:SendKeyEvent(true, enumKey, false, game)
+            task.delay(0.04, function()
+                pcall(function()
+                    VirtualInputManager:SendKeyEvent(false, enumKey, false, game)
+                end)
+            end)
+        end
+    end)
+end
+
+-- Smart Server Hop có khóa chống spam API (Cooldown 6s tránh lỗi 429)
+local VisitedServers = {}
+if game.JobId and game.JobId ~= "" then
+    VisitedServers[game.JobId] = true
+end
+local LastHopAttempt = 0
+
+local function SmartServerHop(preferLowPlayers)
+    if tick() - LastHopAttempt < 6 then return end
+    LastHopAttempt = tick()
+
+    pcall(function()
+        local cursor = ""
+        local bestServer = nil
+        local lowestCount = math.huge
+
+        for _ = 1, 2 do
+            local url = string.format(
+                "https://games.roblox.com/v1/games/%d/servers/Public?sortOrder=Asc&limit=100%s",
+                PlaceId,
+                cursor ~= "" and ("&cursor=" .. cursor) or ""
+            )
+            local raw = game:HttpGet(url)
+            local data = HttpService:JSONDecode(raw)
+            if data and data.data then
+                for _, srv in ipairs(data.data) do
+                    local id = tostring(srv.id)
+                    local playing = tonumber(srv.playing) or 99
+                    local maxP = tonumber(srv.maxPlayers) or 12
+                    if id ~= game.JobId and not VisitedServers[id] and playing < (maxP - 1) and playing >= 1 then
+                        if preferLowPlayers then
+                            if playing < lowestCount then
+                                lowestCount = playing
+                                bestServer = id
+                            end
+                        else
+                            bestServer = id
+                            break
+                        end
+                    end
+                end
+            end
+            if bestServer and not preferLowPlayers then break end
+            if data and data.nextPageCursor then
+                cursor = data.nextPageCursor
+            else
+                break
+            end
+        end
+
+        if bestServer then
+            VisitedServers[bestServer] = true
+            TeleportService:TeleportToPlaceInstance(PlaceId, bestServer, LocalPlayer)
+        else
+            TeleportService:Teleport(PlaceId, LocalPlayer)
+        end
+    end)
+end
+
+AddConn(LocalPlayer.Idled:Connect(function()
+    pcall(function()
+        VirtualUser:CaptureController()
+        VirtualUser:ClickButton2(Vector2.new())
+    end)
+end))
+
+AddConn(CoreGui.ChildAdded:Connect(function(child)
+    if Config.AutoRejoin and child.Name == "RobloxPromptGui" then
+        task.delay(2, function()
+            pcall(function()
+                TeleportService:Teleport(PlaceId, LocalPlayer)
+            end)
+        end)
+    end
+end))
+
+-- ====================================================================
+-- 3. BỘ ĐỆM QUÉT THÔNG MINH (ENTITY CACHE 1.5s)
+-- ====================================================================
+local WorldCache = {
+    Chests = {},
+    Fruits = {},
+    SecretPrompts = {},
+    LastScan = 0
+}
+
+local function RefreshWorldCache(force)
+    if not force and (tick() - WorldCache.LastScan < 1.5) then return end
+    WorldCache.LastScan = tick()
+
+    local newChests = {}
+    local newFruits = {}
+    local newSecrets = {}
+
+    for _, obj in ipairs(Workspace:GetChildren()) do
+        if (obj:IsA("Tool") or obj.Name:find("Fruit")) and obj:FindFirstChild("Handle") then
+            table.insert(newFruits, obj)
+        end
+    end
+
+    if Config.AutoCollectChest or Config.ESP_Chests or (Config.Auto40Secrets and World1) then
+        for _, obj in ipairs(Workspace:GetDescendants()) do
+            if obj:IsA("BasePart") and obj.Name:find("Chest") and obj.Transparency < 1 then
+                table.insert(newChests, obj)
+            elseif Config.Auto40Secrets and World1 and obj:IsA("ProximityPrompt") and obj.Enabled then
+                local pName = obj.Parent and obj.Parent.Name or ""
+                if obj.ActionText:find("Secret") or obj.ObjectText:find("Secret") or pName:find("Secret") or pName:find("Crane") or pName:find("Crock") then
+                    table.insert(newSecrets, obj)
+                end
+            end
+        end
+    end
+
+    WorldCache.Chests = newChests
+    WorldCache.Fruits = newFruits
+    WorldCache.SecretPrompts = newSecrets
+end
+
+-- ====================================================================
+-- 4. ĐỘNG CƠ BAY MƯỢT 60FPS (HEARTBEAT CFrame GLIDE) & GOM QUÁI MƯỢT
+-- ====================================================================
+local NavState = {
+    Active = false,
+    TargetPos = nil,
+    LookAtPos = nil,
+    Orbit = false,
+    BringMobName = nil,
+    BringAnchor = nil,
+    AttackActive = false,
+    AttackIncludeM1 = false
+}
+
+local IsFlying = false
+local OrbitAngle = 0
+
+local function ClearNavigation()
+    NavState.Active = false
+    NavState.TargetPos = nil
+    NavState.LookAtPos = nil
+    NavState.Orbit = false
+    NavState.BringMobName = nil
+    NavState.BringAnchor = nil
+    NavState.AttackActive = false
+    if IsFlying then
+        IsFlying = false
+        local _, hrp, hum = GetChar()
+        if hum then hum.PlatformStand = false end
+        if hrp then hrp.AssemblyLinearVelocity = Vector3.zero end
+    end
+end
+
+local function SetNavigation(targetCFrame, orbitMode, bringName, bringPos, doAttack, includeM1)
+    NavState.Active = true
+    NavState.TargetPos = targetCFrame.Position
+    NavState.LookAtPos = targetCFrame.Position
+    NavState.Orbit = orbitMode and true or false
+    NavState.BringMobName = bringName
+    NavState.BringAnchor = bringPos
+    NavState.AttackActive = doAttack and true or false
+    NavState.AttackIncludeM1 = includeM1 and true or false
+end
+
+-- Chống va chạm xuyên địa hình khi đang bay
+AddConn(RunService.Stepped:Connect(function()
+    if IsFlying or Config.NoClip then
+        local char = LocalPlayer.Character
+        if char then
+            for _, part in ipairs(char:GetDescendants()) do
+                if part:IsA("BasePart") and part.CanCollide then
+                    part.CanCollide = false
+                end
+            end
+        end
+    end
+end))
+
+-- Vòng lặp đánh nhanh không nghẽn khung hình
+local LastAttackTick = 0
+local function PerformFastAttack(includeFruitM1)
+    if not Config.FastAttack then return end
+    if tick() - LastAttackTick < 0.075 then return end
+    LastAttackTick = tick()
+
+    local char, hrp = GetChar()
+    if not char or not hrp then return end
+
+    pcall(function()
+        local net = ReplicatedStorage:FindFirstChild("Modules") and ReplicatedStorage.Modules:FindFirstChild("Net")
+        if net then
+            local regAttack = net:FindFirstChild("RE/RegisterAttack")
+            local regHit = net:FindFirstChild("RE/RegisterHit")
+            local targets = {}
+            local mainHitPart = nil
+
+            local enemiesFolder = Workspace:FindFirstChild("Enemies")
+            if enemiesFolder then
+                for _, mob in ipairs(enemiesFolder:GetChildren()) do
+                    local mRoot = mob:FindFirstChild("HumanoidRootPart")
+                    local mHum = mob:FindFirstChildOfClass("Humanoid")
+                    if mRoot and mHum and mHum.Health > 0 and (mRoot.Position - hrp.Position).Magnitude <= 65 then
+                        if not mainHitPart then mainHitPart = mRoot end
+                        table.insert(targets, {mob, mRoot})
+                    end
+                end
+            end
+
+            if #targets > 0 then
+                if regAttack then regAttack:FireServer(0.05) end
+                if regHit and mainHitPart then regHit:FireServer(mainHitPart, targets) end
+            end
+        end
+    end)
+
+    pcall(function()
+        local tool = char:FindFirstChildOfClass("Tool")
+        if tool then
+            tool:Activate()
+            if includeFruitM1 or Config.AutoFruitM1 then
+                local remote = tool:FindFirstChildWhichIsA("RemoteEvent", true)
+                if remote then
+                    remote:FireServer("LeftClick")
+                end
+            end
+        end
+    end)
+
+    pcall(function()
+        VirtualUser:CaptureController()
+        VirtualUser:Button1Down(Vector2.new(1280, 672))
+    end)
+end
+
+-- Gom quái mượt & giữ SimulationRadius
+local LastSimTick = 0
+local function UpdateSmoothBringMob()
+    if not Config.BringMob or not NavState.BringAnchor then return end
+    if tick() - LastSimTick > 0.5 then
+        LastSimTick = tick()
+        pcall(function()
+            if sethiddenproperty then
+                sethiddenproperty(LocalPlayer, "SimulationRadius", math.huge)
+            end
+        end)
+    end
+
+    pcall(function()
+        local enemies = Workspace:FindFirstChild("Enemies")
+        if not enemies then return end
+        local anchor = NavState.BringAnchor
+        local tName = NavState.BringMobName
+        for _, mob in ipairs(enemies:GetChildren()) do
+            if (not tName or mob.Name == tName) then
+                local mRoot = mob:FindFirstChild("HumanoidRootPart")
+                local mHum = mob:FindFirstChildOfClass("Humanoid")
+                if mRoot and mHum and mHum.Health > 0 and (mRoot.Position - anchor).Magnitude <= 260 then
+                    mRoot.CFrame = CFrame.new(anchor)
+                    mRoot.AssemblyLinearVelocity = Vector3.zero
+                    mRoot.CanCollide = false
+                    mHum.WalkSpeed = 0
+                    mHum.JumpPower = 0
+                end
+            end
+        end
+    end)
+end
+
+-- VÒNG LẶP DI CHUYỂN BAY MƯỢT 60FPS (HEARTBEAT DELTA-TIME GLIDE)
+AddConn(RunService.Heartbeat:Connect(function(dt)
+    local char, hrp, hum = GetChar()
+    if not char or not hrp or not hum or hum.Health <= 0 then
+        IsFlying = false
+        return
+    end
+
+    -- Duy trì chỉ số ACP & Buffs mỗi khung hình
+    if Config.MobilityApplied then
+        hum.WalkSpeed = Config.CustomSpeed
+        hum.JumpPower = Config.CustomJump
+        hum.UseJumpPower = true
+    end
+    if Config.InfiniteEnergy then
+        local energy = char:FindFirstChild("Energy")
+        if energy then energy.Value = energy.MaxValue end
+    end
+    if Config.WalkOnWater then
+        local water = Workspace:FindFirstChild("Map") and Workspace.Map:FindFirstChild("WaterBase-Plane")
+        if water then water.Size = Vector3.new(1000, 112, 1000) end
+    end
+
+    -- Hitbox Expander (tự hoàn nguyên khi tắt)
+    for _, plr in ipairs(Players:GetPlayers()) do
+        if plr ~= LocalPlayer and plr.Character and plr.Character:FindFirstChild("HumanoidRootPart") then
+            local pRoot = plr.Character.HumanoidRootPart
+            if Config.HitboxExpander then
+                pRoot.Size = Vector3.new(Config.HitboxSize, Config.HitboxSize, Config.HitboxSize)
+                pRoot.Transparency = 0.65
+                pRoot.CanCollide = false
+            elseif pRoot.Size.X > 4 then
+                pRoot.Size = Vector3.new(2, 2, 1)
+                pRoot.Transparency = 1
+            end
+        end
+    end
+
+    -- Xử lý bay & lơ lửng quỹ đạo mượt từng khung hình (dt)
+    if NavState.Active and NavState.TargetPos then
+        IsFlying = true
+        if hum.Sit then hum.Sit = false end
+        hum.PlatformStand = true
+        hrp.AssemblyLinearVelocity = Vector3.zero
+        hrp.AssemblyAngularVelocity = Vector3.zero
+
+        local basePos = NavState.TargetPos
+        local desiredPos = basePos + Vector3.new(0, Config.FarmHeight, 0)
+
+        if NavState.Orbit and Config.OrbitMode then
+            OrbitAngle = (OrbitAngle + (Config.OrbitSpeed * dt)) % (math.pi * 2)
+            local r = Config.OrbitRadius
+            desiredPos = basePos + Vector3.new(math.cos(OrbitAngle) * r, Config.FarmHeight, math.sin(OrbitAngle) * r)
+        end
+
+        local curPos = hrp.Position
+        local diff = desiredPos - curPos
+        local dist = diff.Magnitude
+        local lookAt = NavState.LookAtPos or basePos
+
+        if dist <= 16 then
+            -- Lướt mượt vào quỹ đạo thấp quanh mục tiêu (không giật khung)
+            local smoothPos = curPos:Lerp(desiredPos, math.clamp(dt * 16, 0, 1))
+            hrp.CFrame = CFrame.new(smoothPos, Vector3.new(lookAt.X, smoothPos.Y - 1.5, lookAt.Z))
+        else
+            -- Bay hành trình tốc độ ổn định chống giật ngược (anti-rubberband)
+            local step = math.min(dist, Config.FlySpeed * dt)
+            local nextPos = curPos + diff.Unit * step
+            hrp.CFrame = CFrame.new(nextPos, Vector3.new(lookAt.X, nextPos.Y, lookAt.Z))
+        end
+
+        UpdateSmoothBringMob()
+        if NavState.AttackActive then
+            PerformFastAttack(NavState.AttackIncludeM1)
+        end
+    elseif IsFlying then
+        IsFlying = false
+        hum.PlatformStand = false
+        hrp.AssemblyLinearVelocity = Vector3.zero
+    end
+end))
+
+-- Trang bị vũ khí thông minh (không spam equip khi đã cầm đúng loại)
+local function EquipSelectedWeapon(overrideType)
+    local char, _, hum = GetChar()
+    if not char or not hum then return nil end
+    local want = overrideType or Config.SelectedWeapon
+
+    local held = char:FindFirstChildOfClass("Tool")
+    if held and held.ToolTip == want then
+        return held
+    end
+
+    for _, tool in ipairs(LocalPlayer.Backpack:GetChildren()) do
+        if tool:IsA("Tool") and tool.ToolTip == want then
+            pcall(function() hum:EquipTool(tool) end)
+            return tool
+        end
+    end
+
+    if want == "Blox Fruit" then
+        for _, tool in ipairs(LocalPlayer.Backpack:GetChildren()) do
+            if tool:IsA("Tool") and (tool.ToolTip == "Blox Fruit" or tool.Name:find("Fruit") or tool.Name:find("Magnet") or tool.Name:find("Dragon") or tool.Name:find("Gas") or tool.Name:find("Yeti") or tool.Name:find("Kitsune") or tool.Name:find("Buddha")) then
+                pcall(function() hum:EquipTool(tool) end)
+                return tool
+            end
+        end
+    end
+    return held
+end
+
+-- ====================================================================
+-- 5. DỮ LIỆU NHIỆM VỤ UPDATE 30 (LEVEL 1 -> 2800) & BẢNG NGUYÊN LIỆU
+-- ====================================================================
+local function GetQuestData()
+    local lvl = 1
+    pcall(function() lvl = LocalPlayer.Data.Level.Value end)
+
+    if World1 then
+        if lvl < 10 then
+            return "BanditQuest1", 1, "Bandit", CFrame.new(1059, 17, 1546), CFrame.new(1145, 17, 1634)
+        elseif lvl < 15 then
+            return "JungleQuest", 1, "Monkey", CFrame.new(-1598, 37, 153), CFrame.new(-1448, 67, 11)
+        elseif lvl < 30 then
+            return "JungleQuest", 2, "Gorilla", CFrame.new(-1598, 37, 153), CFrame.new(-1129, 40, -525)
+        elseif lvl < 40 then
+            return "BuggyQuest1", 1, "Pirate", CFrame.new(-1141, 5, 3831), CFrame.new(-1103, 13, 3896)
+        elseif lvl < 60 then
+            return "BuggyQuest1", 2, "Brute", CFrame.new(-1141, 5, 3831), CFrame.new(-1140, 14, 4322)
+        elseif lvl < 75 then
+            return "DesertQuest", 1, "Desert Bandit", CFrame.new(894, 7, 4392), CFrame.new(924, 7, 4481)
+        elseif lvl < 90 then
+            return "DesertQuest", 2, "Desert Officer", CFrame.new(894, 7, 4392), CFrame.new(1608, 9, 4371)
+        elseif lvl < 100 then
+            return "SnowQuest", 1, "Snow Bandit", CFrame.new(1389, 88, -1298), CFrame.new(1354, 87, -1393)
+        elseif lvl < 120 then
+            return "SnowQuest", 2, "Snowman", CFrame.new(1389, 88, -1298), CFrame.new(1201, 144, -1550)
+        elseif lvl < 150 then
+            return "MarineQuest2", 1, "Chief Petty Officer", CFrame.new(-5039, 29, 4324), CFrame.new(-4881, 23, 4273)
+        elseif lvl < 175 then
+            return "SkyQuest", 1, "Sky Bandit", CFrame.new(-4839, 718, -2619), CFrame.new(-4953, 296, -2899)
+        elseif lvl < 190 then
+            return "SkyQuest", 2, "Dark Master", CFrame.new(-4839, 718, -2619), CFrame.new(-5259, 391, -2229)
+        elseif lvl < 210 then
+            return "PrisonerQuest", 1, "Prisoner", CFrame.new(5308, 2, 475), CFrame.new(5098, 1, 474)
+        elseif lvl < 250 then
+            return "PrisonerQuest", 2, "Dangerous Prisoner", CFrame.new(5308, 2, 475), CFrame.new(5654, 15, 866)
+        elseif lvl < 275 then
+            return "ColosseumQuest", 1, "Toga Warrior", CFrame.new(-1580, 7, -2986), CFrame.new(-1820, 51, -2740)
+        elseif lvl < 300 then
+            return "ColosseumQuest", 2, "Gladiator", CFrame.new(-1580, 7, -2986), CFrame.new(-1292, 56, -3339)
+        elseif lvl < 325 then
+            return "MagmaQuest", 1, "Military Soldier", CFrame.new(-5313, 12, 8515), CFrame.new(-5411, 11, 8454)
+        elseif lvl < 375 then
+            return "MagmaQuest", 2, "Military Spy", CFrame.new(-5313, 12, 8515), CFrame.new(-5802, 86, 8828)
+        elseif lvl < 400 then
+            return "FishmanQuest", 1, "Fishman Warrior", CFrame.new(61122, 18, 1569), CFrame.new(60878, 18, 1543)
+        elseif lvl < 450 then
+            return "FishmanQuest", 2, "Fishman Commando", CFrame.new(61122, 18, 1569), CFrame.new(61922, 18, 1493)
+        elseif lvl < 475 then
+            return "SkyExp1Quest", 1, "God's Guard", CFrame.new(-4721, 843, -1949), CFrame.new(-4710, 845, -1927)
+        elseif lvl < 525 then
+            return "SkyExp1Quest", 2, "Shanda", CFrame.new(-7859, 5544, -381), CFrame.new(-7678, 5566, -497)
+        elseif lvl < 550 then
+            return "SkyExp2Quest", 1, "Royal Squad", CFrame.new(-7906, 5634, -1411), CFrame.new(-7624, 5658, -1467)
+        elseif lvl < 625 then
+            return "SkyExp2Quest", 2, "Royal Soldier", CFrame.new(-7906, 5634, -1411), CFrame.new(-7836, 5645, -1790)
+        elseif lvl < 650 then
+            return "FountainQuest", 1, "Galley Pirate", CFrame.new(5259, 37, 4050), CFrame.new(5551, 78, 3930)
+        else
+            return "FountainQuest", 2, "Galley Captain", CFrame.new(5259, 37, 4050), CFrame.new(5441, 42, 4950)
+        end
+    elseif World2 then
+        if lvl < 725 then
+            return "Area1Quest", 1, "Raider", CFrame.new(-429, 72, 1836), CFrame.new(-728, 52, 2345)
+        elseif lvl < 775 then
+            return "Area1Quest", 2, "Mercenary", CFrame.new(-429, 72, 1836), CFrame.new(-1004, 80, 1424)
+        elseif lvl < 800 then
+            return "Area2Quest", 1, "Swan Pirate", CFrame.new(638, 73, 918), CFrame.new(1068, 137, 1322)
+        elseif lvl < 875 then
+            return "Area2Quest", 2, "Factory Staff", CFrame.new(632, 73, 918), CFrame.new(73, 81, -27)
+        elseif lvl < 900 then
+            return "MarineQuest3", 1, "Marine Lieutenant", CFrame.new(-2440, 73, -3216), CFrame.new(-2821, 75, -3070)
+        elseif lvl < 950 then
+            return "MarineQuest3", 2, "Marine Captain", CFrame.new(-2440, 73, -3216), CFrame.new(-1861, 80, -3254)
+        elseif lvl < 975 then
+            return "ZombieQuest", 1, "Zombie", CFrame.new(-5497, 47, -795), CFrame.new(-5657, 78, -928)
+        elseif lvl < 1000 then
+            return "ZombieQuest", 2, "Vampire", CFrame.new(-5497, 47, -795), CFrame.new(-6037, 32, -1340)
+        elseif lvl < 1050 then
+            return "SnowMountainQuest", 1, "Snow Trooper", CFrame.new(609, 400, -5372), CFrame.new(549, 427, -5563)
+        elseif lvl < 1100 then
+            return "SnowMountainQuest", 2, "Winter Warrior", CFrame.new(609, 400, -5372), CFrame.new(1142, 475, -5199)
+        elseif lvl < 1125 then
+            return "IceSideQuest", 1, "Lab Subordinate", CFrame.new(-6064, 15, -4902), CFrame.new(-5707, 15, -4513)
+        elseif lvl < 1175 then
+            return "IceSideQuest", 2, "Horned Warrior", CFrame.new(-6064, 15, -4902), CFrame.new(-6341, 15, -5723)
+        elseif lvl < 1200 then
+            return "FireSideQuest", 1, "Magma Ninja", CFrame.new(-5428, 15, -5299), CFrame.new(-5449, 76, -5808)
+        elseif lvl < 1250 then
+            return "FireSideQuest", 2, "Lava Pirate", CFrame.new(-5428, 15, -5299), CFrame.new(-5213, 49, -4701)
+        elseif lvl < 1275 then
+            return "ShipQuest1", 1, "Ship Deckhand", CFrame.new(1037, 125, 32911), CFrame.new(1212, 150, 33059)
+        elseif lvl < 1300 then
+            return "ShipQuest1", 2, "Ship Engineer", CFrame.new(1037, 125, 32911), CFrame.new(919, 43, 32779)
+        elseif lvl < 1325 then
+            return "ShipQuest2", 1, "Ship Steward", CFrame.new(968, 125, 33244), CFrame.new(919, 129, 33436)
+        elseif lvl < 1350 then
+            return "ShipQuest2", 2, "Ship Officer", CFrame.new(968, 125, 33244), CFrame.new(1036, 181, 33315)
+        elseif lvl < 1375 then
+            return "FrostQuest", 1, "Arctic Warrior", CFrame.new(5667, 26, -6486), CFrame.new(5966, 62, -6179)
+        elseif lvl < 1425 then
+            return "FrostQuest", 2, "Snow Lurker", CFrame.new(5667, 26, -6486), CFrame.new(5407, 69, -6880)
+        elseif lvl < 1450 then
+            return "ForgottenQuest", 1, "Sea Soldier", CFrame.new(-3054, 235, -10142), CFrame.new(-3028, 64, -9775)
+        else
+            return "ForgottenQuest", 2, "Water Fighter", CFrame.new(-3054, 235, -10142), CFrame.new(-3352, 285, -10534)
+        end
+    else
+        if lvl < 1525 then
+            return "PiratePortQuest", 1, "Pirate Millionaire", CFrame.new(-290, 42, 5581), CFrame.new(-245, 47, 5584)
+        elseif lvl < 1575 then
+            return "PiratePortQuest", 2, "Pistol Billionaire", CFrame.new(-290, 42, 5581), CFrame.new(-187, 86, 6013)
+        elseif lvl < 1600 then
+            return "AmazonQuest", 1, "Female Islander", CFrame.new(5832, 51, -1101), CFrame.new(5446, 601, 749)
+        elseif lvl < 1625 then
+            return "AmazonQuest", 2, "Giant Islander", CFrame.new(5832, 51, -1101), CFrame.new(4729, 590, -36)
+        elseif lvl < 1650 then
+            return "AmazonQuest2", 1, "Marine Commodore", CFrame.new(5446, 601, 749), CFrame.new(2286, 73, -7158)
+        elseif lvl < 1700 then
+            return "AmazonQuest2", 2, "Marine Rear Admiral", CFrame.new(5446, 601, 749), CFrame.new(3656, 160, -7001)
+        elseif lvl < 1725 then
+            return "MarineTreeIsland", 1, "Fishman Raider", CFrame.new(2180, 28, -6740), CFrame.new(-10993, 332, -8940)
+        elseif lvl < 1775 then
+            return "MarineTreeIsland", 2, "Fishman Captain", CFrame.new(2180, 28, -6740), CFrame.new(-11063, 332, -8753)
+        elseif lvl < 1800 then
+            return "DeepForestIsland3", 1, "Forest Pirate", CFrame.new(-13234, 331, -7625), CFrame.new(-13274, 332, -7769)
+        elseif lvl < 1825 then
+            return "DeepForestIsland3", 2, "Mythological Pirate", CFrame.new(-13234, 331, -7625), CFrame.new(-13680, 501, -6991)
+        elseif lvl < 1850 then
+            return "DeepForestIsland", 1, "Jungle Pirate", CFrame.new(-13234, 331, -7625), CFrame.new(-12256, 331, -10485)
+        elseif lvl < 1900 then
+            return "DeepForestIsland", 2, "Musketeer Pirate", CFrame.new(-13234, 331, -7625), CFrame.new(-13457, 391, -9859)
+        elseif lvl < 1925 then
+            return "DeepForestIsland2", 1, "Reborn Skeleton", CFrame.new(-12680, 389, -9902), CFrame.new(-8763, 165, 6159)
+        elseif lvl < 1975 then
+            return "DeepForestIsland2", 2, "Living Zombie", CFrame.new(-12680, 389, -9902), CFrame.new(-10144, 138, 5838)
+        elseif lvl < 2000 then
+            return "HauntedQuest1", 1, "Demonic Soul", CFrame.new(-9479, 141, 5566), CFrame.new(-9505, 172, 6158)
+        elseif lvl < 2025 then
+            return "HauntedQuest1", 2, "Posessed Mummy", CFrame.new(-9479, 141, 5566), CFrame.new(-9582, 6, 6205)
+        elseif lvl < 2075 then
+            return "HauntedQuest2", 1, "Peanut Scout", CFrame.new(-9516, 172, 6078), CFrame.new(-2143, 47, -10029)
+        elseif lvl < 2100 then
+            return "HauntedQuest2", 2, "Peanut President", CFrame.new(-9516, 172, 6078), CFrame.new(-1859, 38, -10422)
+        elseif lvl < 2125 then
+            return "NutsIslandQuest", 1, "Ice Cream Chef", CFrame.new(-2104, 38, -10194), CFrame.new(-872, 65, -10919)
+        elseif lvl < 2150 then
+            return "NutsIslandQuest", 2, "Ice Cream Commander", CFrame.new(-2104, 38, -10194), CFrame.new(-558, 112, -11290)
+        elseif lvl < 2200 then
+            return "IceCreamIslandQuest", 1, "Cake Guard", CFrame.new(-820, 65, -10965), CFrame.new(-1598, 43, -12244)
+        elseif lvl < 2225 then
+            return "IceCreamIslandQuest", 2, "Cookie Crafter", CFrame.new(-820, 65, -10965), CFrame.new(-2374, 37, -12125)
+        elseif lvl < 2275 then
+            return "CakeQuest1", 1, "Baking Staff", CFrame.new(-2021, 37, -12028), CFrame.new(-1887, 77, -12998)
+        elseif lvl < 2300 then
+            return "CakeQuest1", 2, "Head Baker", CFrame.new(-2021, 37, -12028), CFrame.new(-2216, 82, -12869)
+        elseif lvl < 2325 then
+            return "CakeQuest2", 1, "Cocoa Warrior", CFrame.new(-1927, 37, -12842), CFrame.new(21, 80, -12252)
+        elseif lvl < 2350 then
+            return "CakeQuest2", 2, "Chocolate Bar Battler", CFrame.new(-1927, 37, -12842), CFrame.new(647, 42, -12401)
+        elseif lvl < 2400 then
+            return "ChocQuest1", 1, "Sweet Thief", CFrame.new(233, 24, -12201), CFrame.new(165, 76, -12600)
+        elseif lvl < 2425 then
+            return "ChocQuest1", 2, "Candy Rebel", CFrame.new(233, 24, -12201), CFrame.new(134, 77, -12876)
+        elseif lvl < 2450 then
+            return "ChocQuest2", 1, "Candy Pirate", CFrame.new(150, 24, -12774), CFrame.new(-1310, 26, -14562)
+        elseif lvl < 2475 then
+            return "ChocQuest2", 2, "Snow Demon", CFrame.new(150, 24, -12774), CFrame.new(-880, 71, -14538)
+        elseif lvl < 2525 then
+            return "CandyQuest1", 1, "Isle Outlaw", CFrame.new(-1150, 20, -14446), CFrame.new(-16442, 116, -264)
+        elseif lvl < 2550 then
+            return "CandyQuest1", 2, "Island Boy", CFrame.new(-1150, 20, -14446), CFrame.new(-16712, 84, -192)
+        elseif lvl < 2600 then
+            return "TikiQuest1", 1, "Sun-kissed Warrior", CFrame.new(-16546, 55, -172), CFrame.new(-16347, 64, 984)
+        elseif lvl < 2675 then
+            return "TikiQuest2", 1, "Isle Champion", CFrame.new(-16539, 55, 1051), CFrame.new(-16602, 130, 1087)
+        elseif lvl < 2750 then
+            return "TikiQuest3", 1, "Serpent Hunter", CFrame.new(-16661, 105, 1576), CFrame.new(-16521, 106, 1488)
+        else
+            return "TikiQuest3", 2, "Skull Slayer", CFrame.new(-16661, 105, 1576), CFrame.new(-16855, 122, 1478)
+        end
+    end
+end
+
+local MaterialMap = {
+    ["Scrap Metal"]          = {Mob = "Brute", Pos = CFrame.new(-1140, 14, 4322)},
+    ["Leather"]              = {Mob = "Pirate", Pos = CFrame.new(-1103, 13, 3896)},
+    ["Angel Wings"]          = {Mob = "God's Guard", Pos = CFrame.new(-4710, 845, -1927)},
+    ["Magma Ore"]            = {Mob = "Military Spy", Pos = CFrame.new(-5802, 86, 8828)},
+    ["Fish Tail"]            = {Mob = "Fishman Commando", Pos = CFrame.new(61922, 18, 1493)},
+    ["Ectoplasm"]            = {Mob = "Ship Deckhand", Pos = CFrame.new(1212, 150, 33059)},
+    ["Radioactive Material"] = {Mob = "Factory Staff", Pos = CFrame.new(73, 81, -27)},
+    ["Vampire Fang"]         = {Mob = "Vampire", Pos = CFrame.new(-6037, 32, -1340)},
+    ["Mystic Droplet"]       = {Mob = "Water Fighter", Pos = CFrame.new(-3352, 285, -10534)},
+    ["Dragon Scale"]         = {Mob = "Dragon Crew Warrior", Pos = CFrame.new(6732, 127, -711)},
+    ["Conjured Cocoa"]       = {Mob = "Cocoa Warrior", Pos = CFrame.new(21, 80, -12252)},
+    ["Demonic Wisp"]         = {Mob = "Demonic Soul", Pos = CFrame.new(-9505, 172, 6158)},
+    ["Bones"]                = {Mob = "Reborn Skeleton", Pos = CFrame.new(-8763, 165, 6159)}
+}
+
+-- ====================================================================
+-- 6. LÁI THUYỀN KÉP (RAYCAST 3 TIA + CFRAME VƯỢT KẸT)
+-- ====================================================================
+local LastBoatProgressPos = Vector3.zero
+local StuckBoatTimer = 0
+
+local function SteerBoatDual(boat, targetPos)
+    local seat = boat:FindFirstChildOfClass("VehicleSeat")
+    if not seat then return end
+
+    local _, hrp, hum = GetChar()
+    if not hrp or not hum then return end
+
+    if Config.AutoReSeatBoat and hum.SeatPart ~= seat then
+        hrp.CFrame = seat.CFrame + Vector3.new(0, 2, 0)
+        task.wait(0.08)
+        pcall(function() seat:Sit(hum) end)
+    end
+
+    local currentPos = seat.Position
+    local toTarget = Vector3.new(targetPos.X - currentPos.X, 0, targetPos.Z - currentPos.Z)
+    if toTarget.Magnitude < 30 then return end
+
+    if (currentPos - LastBoatProgressPos).Magnitude < 4 then
+        StuckBoatTimer = StuckBoatTimer + 0.16
+    else
+        StuckBoatTimer = 0
+        LastBoatProgressPos = currentPos
+    end
+
+    local desiredDir = toTarget.Unit
+
+    if StuckBoatTimer >= 2.0 then
+        local stepPos = currentPos + desiredDir * (Config.BoatSpeed * 0.16)
+        boat:PivotTo(CFrame.new(Vector3.new(stepPos.X, 18, stepPos.Z), Vector3.new(targetPos.X, 18, targetPos.Z)))
+        return
+    end
+
+    local rayParams = RaycastParams.new()
+    rayParams.FilterDescendantsInstances = {boat, LocalPlayer.Character}
+    rayParams.FilterType = Enum.RaycastFilterType.Exclude
+
+    local hitCenter = Workspace:Raycast(currentPos + Vector3.new(0, 6, 0), desiredDir * 175, rayParams)
+    if hitCenter then
+        local leftDir = (CFrame.Angles(0, math.rad(45), 0) * desiredDir)
+        local rightDir = (CFrame.Angles(0, math.rad(-45), 0) * desiredDir)
+        local hitLeft = Workspace:Raycast(currentPos + Vector3.new(0, 6, 0), leftDir * 175, rayParams)
+        local hitRight = Workspace:Raycast(currentPos + Vector3.new(0, 6, 0), rightDir * 175, rayParams)
+
+        if not hitLeft then
+            desiredDir = leftDir.Unit
+        elseif not hitRight then
+            desiredDir = rightDir.Unit
+        else
+            desiredDir = (CFrame.Angles(0, math.rad(90), 0) * desiredDir).Unit
+        end
+    end
+
+    local bv = seat:FindFirstChild("MP_BoatVel") or Instance.new("BodyVelocity")
+    bv.Name = "MP_BoatVel"
+    bv.MaxForce = Vector3.new(9e8, 0, 9e8)
+    bv.Velocity = desiredDir * Config.BoatSpeed
+    bv.Parent = seat
+
+    local bg = seat:FindFirstChild("MP_BoatGyro") or Instance.new("BodyGyro")
+    bg.Name = "MP_BoatGyro"
+    bg.MaxTorque = Vector3.new(0, 9e8, 0)
+    bg.P = 5e4
+    bg.CFrame = CFrame.new(currentPos, currentPos + desiredDir)
+    bg.Parent = seat
+end
+
+local function FindMyBoat()
+    local boats = Workspace:FindFirstChild("Boats")
+    if not boats then return nil end
+    for _, b in ipairs(boats:GetChildren()) do
+        local owner = b:FindFirstChild("Owner")
+        if owner and tostring(owner.Value) == LocalPlayer.Name then
+            return b
+        end
+    end
+    return boats:FindFirstChild("Beast Hunter") or boats:FindFirstChildWhichIsA("Model")
+end
+
+-- ====================================================================
+-- 7. BỘ NÃO ĐIỀU PHỐI ƯU TIÊN (TÁCH RIÊNG KHỎI KHUNG HÌNH 60FPS)
+-- ====================================================================
+local CurrentTaskStatus = "Sẵn sàng (Liquid Glass v9)"
+
+local function RunDecisionEngine()
+    local char, hrp, hum = GetChar()
+    if not char or not hrp or not hum or hum.Health <= 0 then
+        ClearNavigation()
+        return
+    end
+
+    RefreshWorldCache(false)
+
+    -- Tự bật Haki & Tộc
+    if Config.AutoBusoHaki and not char:FindFirstChild("HasBuso") then
+        InvokeCommF("Buso")
+    end
+    if Config.AutoKenHaki then
+        pcall(function() ReplicatedStorage.Remotes.CommE:FireServer("Ken", true) end)
+    end
+    if Config.AutoRaceV3 then
+        InvokeCommF("ActivateAbility")
+    end
+    if Config.AutoRaceV4 then
+        pcall(function()
+            local awaken = char:FindFirstChild("RaceEnergy")
+            if awaken and awaken.Value >= 1 then
+                ReplicatedStorage.Remotes.CommE:FireServer("ActivateAwakening")
+            end
+        end)
+    end
+
+    if Config.AutoStats then
+        pcall(function()
+            if LocalPlayer.Data.Points.Value > 0 then
+                InvokeCommF("AddPoint", Config.StatTarget, Config.StatPointsPerTick)
+            end
+        end)
+    end
+    if Config.AutoRandomBones then
+        InvokeCommF("Bones", "Buy", 1, 1)
+    end
+
+    -- [ƯU TIÊN 0]: Thoát hiểm khi máu thấp
+    if Config.AutoSafeEscape then
+        local hpPct = (hum.Health / math.max(1, hum.MaxHealth)) * 100
+        if hpPct <= Config.SafeEscapeHP then
+            CurrentTaskStatus = string.format("Thoát hiểm (HP: %.0f%%)", hpPct)
+            SetNavigation(CFrame.new(hrp.Position.X, hrp.Position.Y + 420, hrp.Position.Z), false)
+            return
+        end
+    end
+
+    -- [ƯU TIÊN 1A]: Săn Leviathan 4 Giai Đoạn
+    if Config.AutoLeviathan and World3 then
+        CurrentTaskStatus = "Săn Leviathan (4 Giai Đoạn)"
+        if Config.AutoBribeSpy then InvokeCommF("InfoLeviathan", "2") end
+
+        local enemies = Workspace:FindFirstChild("Enemies")
+        local leviTarget = nil
+        if enemies then
+            for _, v in ipairs(enemies:GetChildren()) do
+                if v.Name:find("Leviathan Segment") and v:FindFirstChild("HumanoidRootPart") and v:FindFirstChildOfClass("Humanoid") and v:FindFirstChildOfClass("Humanoid").Health > 0 then
+                    leviTarget = v
+                    break
+                end
+            end
+            if not leviTarget then
+                for _, v in ipairs(enemies:GetChildren()) do
+                    if v.Name:find("Leviathan") and v:FindFirstChild("HumanoidRootPart") and v:FindFirstChildOfClass("Humanoid") and v:FindFirstChildOfClass("Humanoid").Health > 0 then
+                        leviTarget = v
+                        break
+                    end
+                end
+            end
+        end
+
+        if leviTarget then
+            EquipSelectedWeapon()
+            SetNavigation(leviTarget.HumanoidRootPart.CFrame, true, nil, nil, true, true)
+            return
+        end
+
+        local heart = Workspace:FindFirstChild("LeviathanHeart") or (Workspace:FindFirstChild("_WorldOrigin") and Workspace._WorldOrigin:FindFirstChild("LeviathanHeart"))
+        local boat = FindMyBoat()
+        if heart and boat then
+            ClearNavigation()
+            pcall(function()
+                for _, d in ipairs(boat:GetDescendants()) do
+                    if d:IsA("ProximityPrompt") and d.Enabled then
+                        fireproximityprompt(d)
+                    end
+                end
+            end)
+            SteerBoatDual(boat, Vector3.new(-16546, 20, -172))
+            return
+        end
+
+        if not boat and Config.AutoSpawnBeastHunter then
+            InvokeCommF("BuyBoat", "Beast Hunter")
+            task.wait(0.35)
+            boat = FindMyBoat()
+        end
+        if boat then
+            if Config.RaycastBoatPilot then
+                ClearNavigation()
+                SteerBoatDual(boat, Vector3.new(-26500, 15, 26500))
+            else
+                SetNavigation(CFrame.new(-26500, 35, 26500), false)
+            end
+            return
+        end
+    end
+
+    -- [ƯU TIÊN 1B]: Đảo Tiền Sử
+    if Config.AutoPrehistoricIsland and World3 then
+        local map = Workspace:FindFirstChild("Map")
+        local prehistoric = map and map:FindFirstChild("PrehistoricIsland")
+        if prehistoric then
+            CurrentTaskStatus = "Đảo Tiền Sử (Bảo vệ Thánh Tích)"
+            local enemies = Workspace:FindFirstChild("Enemies")
+            if enemies then
+                for _, mob in ipairs(enemies:GetChildren()) do
+                    if (mob.Name:find("Lava Golem") or mob.Name:find("Prehistoric")) and mob:FindFirstChild("HumanoidRootPart") and mob:FindFirstChildOfClass("Humanoid") and mob:FindFirstChildOfClass("Humanoid").Health > 0 then
+                        EquipSelectedWeapon()
+                        SetNavigation(mob.HumanoidRootPart.CFrame, true, nil, nil, true, true)
+                        return
+                    end
+                end
+            end
+            for _, obj in ipairs(prehistoric:GetDescendants()) do
+                if obj:IsA("ProximityPrompt") and obj.Enabled then
+                    SetNavigation(obj.Parent:GetPivot(), false)
+                    pcall(function() fireproximityprompt(obj) end)
+                    return
+                end
+            end
+        end
+    end
+
+    -- [ƯU TIÊN 1C]: Mirage Island & Đảo Kitsune
+    if Config.AutoMirageGear and World3 then
+        local map = Workspace:FindFirstChild("Map")
+        local mirage = map and map:FindFirstChild("MysticIsland")
+        if mirage then
+            CurrentTaskStatus = "Mirage Island (Tìm Bánh Răng)"
+            for _, obj in ipairs(mirage:GetDescendants()) do
+                if obj.Name == "AdvancedFruitDealer" or obj.Name:find("Gear") then
+                    SetNavigation(obj:GetPivot(), false)
+                    return
+                end
+            end
+        end
+    end
+
+    if Config.AutoKitsuneShrine and World3 then
+        local map = Workspace:FindFirstChild("Map")
+        local kitsune = map and map:FindFirstChild("KitsuneIsland")
+        if kitsune then
+            CurrentTaskStatus = "Đảo Kitsune (Nhặt Azure Ember)"
+            for _, obj in ipairs(Workspace:GetDescendants()) do
+                if obj.Name == "AzureEmber" and obj:IsA("BasePart") then
+                    SetNavigation(obj.CFrame, false)
+                    return
+                end
+            end
+        end
+    end
+
+    -- [ƯU TIÊN 1D]: Quái Biển (Sea Beast, Terror Shark, Ship Raid)
+    if Config.AutoSeaBeast or Config.AutoTerrorShark or Config.AutoShipRaid then
+        local seaBeasts = Workspace:FindFirstChild("SeaBeasts")
+        if Config.AutoSeaBeast and seaBeasts then
+            for _, sb in ipairs(seaBeasts:GetChildren()) do
+                local root = sb:FindFirstChild("HumanoidRootPart") or sb:FindFirstChildWhichIsA("BasePart")
+                if root then
+                    CurrentTaskStatus = "Săn Sea Beast"
+                    EquipSelectedWeapon("Blox Fruit")
+                    SetNavigation(CFrame.new(root.Position + Vector3.new(0, 32, 0)), true, nil, nil, true, true)
+                    CastSkillDual("Z", root.Position)
+                    CastSkillDual("X", root.Position)
+                    CastSkillDual("C", root.Position)
+                    return
+                end
+            end
+        end
+
+        local enemies = Workspace:FindFirstChild("Enemies")
+        if enemies then
+            for _, mob in ipairs(enemies:GetChildren()) do
+                local mHum = mob:FindFirstChildOfClass("Humanoid")
+                local mRoot = mob:FindFirstChild("HumanoidRootPart")
+                if mHum and mRoot and mHum.Health > 0 then
+                    if Config.AutoTerrorShark and mob.Name:find("Terrorshark") then
+                        CurrentTaskStatus = "Săn Terror Shark"
+                        EquipSelectedWeapon()
+                        SetNavigation(mRoot.CFrame, true, nil, nil, true, true)
+                        return
+                    elseif Config.AutoShipRaid and (mob.Name:find("Brigade") or mob.Name:find("Ghost Ship")) then
+                        CurrentTaskStatus = "Bắn Tàu Hải Tặc"
+                        EquipSelectedWeapon("Blox Fruit")
+                        SetNavigation(mRoot.CFrame + Vector3.new(0, 22, 0), true)
+                        CastSkillDual("Z", mRoot.Position)
+                        CastSkillDual("X", mRoot.Position)
+                        return
+                    end
+                end
+            end
+        end
+    end
+
+    -- [ƯU TIÊN 2A]: Thu thập Scrap Trái Magnet (Update 30)
+    if Config.AutoMagnetScrap then
+        for _, obj in ipairs(Workspace:GetChildren()) do
+            if (obj.Name:find("Scrap") or obj.Name:find("Magnetic")) and obj:IsA("BasePart") and (obj.Position - hrp.Position).Magnitude < 180 then
+                CurrentTaskStatus = "Hút Scrap Magnet (Stage 3)"
+                hrp.CFrame = obj.CFrame
+                break
+            end
+        end
+    end
+
+    -- [ƯU TIÊN 2B]: Nhặt Trái Ác Quỷ, Lưu Kho & Gacha
+    if Config.AutoCollectFruit and #WorldCache.Fruits > 0 then
+        local fruit = WorldCache.Fruits[1]
+        if fruit and fruit.Parent and fruit:FindFirstChild("Handle") then
+            CurrentTaskStatus = "Nhặt Trái: " .. fruit.Name
+            SetNavigation(fruit.Handle.CFrame, false)
+            return
+        end
+    end
+
+    if Config.AutoStoreFruit then
+        for _, tool in ipairs(LocalPlayer.Backpack:GetChildren()) do
+            if tool:IsA("Tool") and tool.Name:find("Fruit") then
+                local fruitId = tool:GetAttribute("OriginalName") or tool.Name:gsub(" Fruit", "")
+                InvokeCommF("StoreFruit", fruitId, tool)
+            end
+        end
+    end
+
+    if Config.AutoRandomFruit then InvokeCommF("Cousin", "Buy") end
+    if Config.AutoMagnetGacha then InvokeCommF("MagnetGacha", "Roll") end
+
+    -- [ƯU TIÊN 2C]: Săn Rương & Smart Hop
+    if Config.AutoCollectChest then
+        local nearestChest = nil
+        local shortestDist = math.huge
+        for _, chest in ipairs(WorldCache.Chests) do
+            if chest and chest.Parent and chest.Transparency < 1 then
+                local d = (chest.Position - hrp.Position).Magnitude
+                if d < shortestDist then
+                    shortestDist = d
+                    nearestChest = chest
+                end
+            end
+        end
+        if nearestChest then
+            CurrentTaskStatus = "Nhặt Rương (" .. math.floor(shortestDist) .. "m)"
+            SetNavigation(nearestChest.CFrame, false)
+            if shortestDist < 12 then
+                hrp.CFrame = nearestChest.CFrame
+            end
+            return
+        elseif Config.AutoHopChest then
+            CurrentTaskStatus = "Hết rương -> Smart Hop..."
+            ClearNavigation()
+            SmartServerHop(true)
+            return
+        end
+    end
+
+    -- [ƯU TIÊN 3A]: Auto Raid
+    if Config.AutoBuyChip then
+        InvokeCommF("RaidsNpc", "Select", Config.SelectedRaidChip)
+    end
+    if Config.AutoStartRaid then
+        pcall(function()
+            local map = Workspace:FindFirstChild("Map")
+            if not (map and map:FindFirstChild("RaidMap")) then
+                fireclickdetector(Workspace.Map["Boat Castle"].RaidSummon2.Button.Main.ClickDetector)
+            end
+        end)
+    end
+    if Config.AutoKillAuraRaid then
+        local enemies = Workspace:FindFirstChild("Enemies")
+        if enemies then
+            for _, mob in ipairs(enemies:GetChildren()) do
+                local mRoot = mob:FindFirstChild("HumanoidRootPart")
+                local mHum = mob:FindFirstChildOfClass("Humanoid")
+                if mRoot and mHum and mHum.Health > 0 and (mRoot.Position - hrp.Position).Magnitude < 460 then
+                    CurrentTaskStatus = "Dọn quái Raid: " .. mob.Name
+                    EquipSelectedWeapon()
+                    SetNavigation(mRoot.CFrame, true, nil, mRoot.Position, true, true)
+                    return
+                end
+            end
+        end
+    end
+    if Config.AutoAwakenMove then
+        InvokeCommF("Awakener", "Awaken")
+    end
+
+    -- [ƯU TIÊN 3B]: Auto Bounty & PvP Combo Kép
+    if Config.AutoBountyHunt then
+        local targetPlayer = nil
+        local bestDist = math.huge
+        for _, plr in ipairs(Players:GetPlayers()) do
+            if plr ~= LocalPlayer and plr.Character and plr.Character:FindFirstChild("HumanoidRootPart") and plr.Character:FindFirstChildOfClass("Humanoid") and plr.Character:FindFirstChildOfClass("Humanoid").Health > 0 then
+                if not plr.Character:FindFirstChildOfClass("ForceField") then
+                    local d = (plr.Character.HumanoidRootPart.Position - hrp.Position).Magnitude
+                    if d < bestDist then
+                        bestDist = d
+                        targetPlayer = plr
+                    end
+                end
+            end
+        end
+
+        if targetPlayer then
+            CurrentTaskStatus = "Auto Bounty: " .. targetPlayer.Name
+            local tRoot = targetPlayer.Character.HumanoidRootPart
+            local predictedPos = tRoot.Position + (Config.SilentAimPredict and (tRoot.AssemblyLinearVelocity * 0.16) or Vector3.zero)
+            SetNavigation(CFrame.new(predictedPos), true, nil, nil, true, true)
+
+            local function RunComboBranch(toolType, keys)
+                EquipSelectedWeapon(toolType)
+                for _, k in ipairs(keys) do
+                    CastSkillDual(k, predictedPos)
+                end
+            end
+
+            if Config.ComboUseMelee then RunComboBranch("Melee", {"Z", "X", "C"}) end
+            if Config.ComboUseFruit then RunComboBranch("Blox Fruit", {"Z", "X", "C", "V"}) end
+            if Config.ComboUseSword then RunComboBranch("Sword", {"Z", "X"}) end
+            if Config.ComboUseGun then RunComboBranch("Gun", {"Z", "X"}) end
+            return
+        elseif Config.AutoBountyHop then
+            CurrentTaskStatus = "Hết mục tiêu Bounty -> Smart Hop..."
+            ClearNavigation()
+            SmartServerHop(false)
+            return
+        end
+    end
+
+    -- [ƯU TIÊN 3C]: Sự Kiện Quái Magnet Hàng Giờ (XX:00 Update 30)
+    if Config.AutoHourlyMagnetEvent then
+        local enemies = Workspace:FindFirstChild("Enemies")
+        if enemies then
+            for _, mob in ipairs(enemies:GetChildren()) do
+                if mob.Name:find("Magnetic") and mob:FindFirstChild("HumanoidRootPart") and mob:FindFirstChildOfClass("Humanoid") and mob:FindFirstChildOfClass("Humanoid").Health > 0 then
+                    CurrentTaskStatus = "Săn quái Magnet XX:00"
+                    EquipSelectedWeapon()
+                    SetNavigation(mob.HumanoidRootPart.CFrame, true, mob.Name, mob.HumanoidRootPart.Position, true, true)
+                    return
+                end
+            end
+        end
+    end
+
+    -- [ƯU TIÊN 3D]: Săn Boss
+    if Config.AutoBossSelect or Config.AutoAllBosses or Config.AutoEliteHunter or Config.AutoCakePrince or Config.AutoDoughKing or Config.AutoRipIndra then
+        local enemies = Workspace:FindFirstChild("Enemies")
+        if enemies then
+            for _, mob in ipairs(enemies:GetChildren()) do
+                local mHum = mob:FindFirstChildOfClass("Humanoid")
+                local mRoot = mob:FindFirstChild("HumanoidRootPart")
+                if mHum and mRoot and mHum.Health > 0 then
+                    local isMatch = false
+                    if Config.AutoBossSelect and mob.Name:find(Config.SelectedBoss) then isMatch = true end
+                    if Config.AutoAllBosses and (mob:FindFirstChild("Boss") or mob.Name:find("Boss") or mob.Name:find("Awakened")) then isMatch = true end
+                    if Config.AutoEliteHunter and (mob.Name == "Deandre" or mob.Name == "Urban" or mob.Name == "Diablo") then isMatch = true end
+                    if Config.AutoCakePrince and mob.Name == "Cake Prince" then isMatch = true end
+                    if Config.AutoDoughKing and mob.Name == "Dough King" then isMatch = true end
+                    if Config.AutoRipIndra and mob.Name:find("rip_indra") then isMatch = true end
+
+                    if isMatch then
+                        CurrentTaskStatus = "Đang hạ Boss: " .. mob.Name
+                        EquipSelectedWeapon()
+                        SetNavigation(mRoot.CFrame, true, nil, nil, true, true)
+                        return
+                    end
+                end
+            end
+        end
+    end
+
+    -- [ƯU TIÊN 3E]: Dojo Belt & Tộc Draco
+    if (Config.AutoDojoBelt or Config.AutoDracoRace) and World3 then
+        CurrentTaskStatus = Config.AutoDojoBelt and "Làm nhiệm vụ Dojo Belt" or "Nâng cấp Tộc Draco"
+        InvokeCommF("DojoQuest", "Claim")
+        InvokeCommF("DojoQuest", "Start")
+        local enemies = Workspace:FindFirstChild("Enemies")
+        if enemies then
+            for _, mob in ipairs(enemies:GetChildren()) do
+                if (mob.Name:find("Dragon Crew") or mob.Name:find("Hydra")) and mob:FindFirstChild("HumanoidRootPart") and mob:FindFirstChildOfClass("Humanoid") and mob:FindFirstChildOfClass("Humanoid").Health > 0 then
+                    EquipSelectedWeapon()
+                    SetNavigation(mob.HumanoidRootPart.CFrame, true, mob.Name, mob.HumanoidRootPart.Position, true, true)
+                    return
+                end
+            end
+        end
+        SetNavigation(CFrame.new(5832, 1205, 860), false)
+        return
+    end
+
+    -- [ƯU TIÊN 3F]: Farm 13 Nguyên Liệu
+    if Config.AutoFarmMaterials then
+        local matInfo = MaterialMap[Config.SelectedMaterial]
+        if matInfo then
+            CurrentTaskStatus = "Farm nguyên liệu: " .. Config.SelectedMaterial
+            local enemies = Workspace:FindFirstChild("Enemies")
+            if enemies then
+                for _, mob in ipairs(enemies:GetChildren()) do
+                    if mob.Name == matInfo.Mob and mob:FindFirstChild("HumanoidRootPart") and mob:FindFirstChildOfClass("Humanoid") and mob:FindFirstChildOfClass("Humanoid").Health > 0 then
+                        EquipSelectedWeapon()
+                        SetNavigation(mob.HumanoidRootPart.CFrame, true, matInfo.Mob, mob.HumanoidRootPart.Position, true, true)
+                        return
+                    end
+                end
+            end
+            SetNavigation(matInfo.Pos, false)
+            return
+        end
+    end
+
+    -- [ƯU TIÊN 3G]: Update 30 — 40 Island Secrets (Sea 1 Rework -> Lv 3000)
+    if Config.Auto40Secrets and World1 then
+        CurrentTaskStatus = "Update 30: Giải 40 Bí Mật Đảo"
+        if Config.AutoUnlockWorldMap then
+            InvokeCommF("SecretsMaster", "UnlockMap")
+        end
+        for _, prompt in ipairs(WorldCache.SecretPrompts) do
+            if prompt and prompt.Parent and prompt.Enabled then
+                SetNavigation(prompt.Parent:GetPivot(), false)
+                pcall(function() fireproximityprompt(prompt) end)
+                return
+            end
+        end
+        local enemies = Workspace:FindFirstChild("Enemies")
+        if enemies then
+            for _, mob in ipairs(enemies:GetChildren()) do
+                if (mob.Name:find("Awakened") or mob.Name:find("Secret") or mob.Name:find("Evil Slime")) and mob:FindFirstChild("HumanoidRootPart") and mob:FindFirstChildOfClass("Humanoid") and mob:FindFirstChildOfClass("Humanoid").Health > 0 then
+                    EquipSelectedWeapon()
+                    SetNavigation(mob.HumanoidRootPart.CFrame, true, nil, nil, true, true)
+                    return
+                end
+            end
+        end
+    end
+
+    -- [ƯU TIÊN 4]: Cày Cấp (Lv 1 -> 2800) & Cày Thông Thạo (Mastery)
+    if Config.AutoFarmLevel or Config.AutoMasteryFarm then
+        local questName, questIdx, mobName, questPos, mobPos = GetQuestData()
+        local questGui = LocalPlayer.PlayerGui:FindFirstChild("Main") and LocalPlayer.PlayerGui.Main:FindFirstChild("Quest")
+
+        if Config.AutoFarmLevel and questGui and not questGui.Visible then
+            CurrentTaskStatus = "Nhận nhiệm vụ: " .. mobName
+            SetNavigation(questPos, false)
+            if (hrp.Position - questPos.Position).Magnitude < 16 then
+                InvokeCommF("StartQuest", questName, questIdx)
+            end
+            return
+        end
+
+        local enemies = Workspace:FindFirstChild("Enemies")
+        local targetMob = nil
+        if enemies then
+            for _, mob in ipairs(enemies:GetChildren()) do
+                if mob.Name == mobName and mob:FindFirstChild("HumanoidRootPart") and mob:FindFirstChildOfClass("Humanoid") and mob:FindFirstChildOfClass("Humanoid").Health > 0 then
+                    targetMob = mob
+                    break
+                end
+            end
+        end
+
+        if targetMob then
+            local mHum = targetMob:FindFirstChildOfClass("Humanoid")
+            local mRoot = targetMob.HumanoidRootPart
+            local hpPercent = (mHum.Health / math.max(1, mHum.MaxHealth)) * 100
+
+            if Config.AutoMasteryFarm and hpPercent <= Config.MasteryHealthPct then
+                CurrentTaskStatus = "Kết liễu Thông Thạo (" .. Config.MasteryType .. ")"
+                EquipSelectedWeapon(Config.MasteryType)
+                SetNavigation(mRoot.CFrame, true, nil, nil, true, Config.MasteryType == "Blox Fruit")
+                CastSkillDual("Z", mRoot.Position)
+                CastSkillDual("X", mRoot.Position)
+                CastSkillDual("C", mRoot.Position)
+            else
+                CurrentTaskStatus = "Đang farm: " .. mobName
+                EquipSelectedWeapon()
+                SetNavigation(mRoot.CFrame, true, mobName, mRoot.Position, true, true)
+            end
+        else
+            CurrentTaskStatus = "Bay tới bãi quái: " .. mobName
+            SetNavigation(mobPos, false)
+        end
+        return
+    end
+
+    CurrentTaskStatus = "Đang nghỉ (Chờ bật tính năng)"
+    ClearNavigation()
+end
+
+task.spawn(function()
+    while task.wait(0.15) do
+        if getgenv().MaoPhacV9_Stopped then break end
+        pcall(RunDecisionEngine)
+    end
+end)
+
+-- ====================================================================
+-- 8. GIAO DIỆN THUẦN LIQUID GLASS (APPLE visionOS / iOS 26 STYLE)
+-- ====================================================================
+local Themes = {
+    ["Crystal Frost"]   = {Accent = Color3.fromRGB(115, 215, 255), GlassBg = Color3.fromRGB(16, 24, 38),  Glow = Color3.fromRGB(56, 189, 248)},
+    ["Aurora Rose"]     = {Accent = Color3.fromRGB(255, 130, 175), GlassBg = Color3.fromRGB(32, 16, 26),  Glow = Color3.fromRGB(244, 63, 94)},
+    ["Emerald Mist"]    = {Accent = Color3.fromRGB(95, 245, 195),  GlassBg = Color3.fromRGB(12, 28, 24),  Glow = Color3.fromRGB(16, 185, 129)},
+    ["Amethyst Glass"]  = {Accent = Color3.fromRGB(205, 155, 255), GlassBg = Color3.fromRGB(24, 16, 38),  Glow = Color3.fromRGB(168, 85, 247)},
+    ["Pure Obsidian"]   = {Accent = Color3.fromRGB(240, 244, 250), GlassBg = Color3.fromRGB(18, 20, 24),  Glow = Color3.fromRGB(148, 163, 184)}
+}
+
+local ActiveTheme = Themes[Config.Theme] or Themes["Crystal Frost"]
+local GlassRefractions = {} -- Lưu danh sách viền kính để đổi màu mượt khi chuyển Theme
+
+-- Hàm tạo lớp khúc xạ viền kính (Specular Glass Rim Lighting)
+local function ApplyGlassMaterial(frame, cornerRadius, bgTrans, strokeThick, isElevated)
+    frame.BackgroundColor3 = ActiveTheme.GlassBg
+    frame.BackgroundTransparency = bgTrans or 0.28
+    frame.BorderSizePixel = 0
+
+    local corner = Instance.new("UICorner")
+    corner.CornerRadius = UDim.new(0, cornerRadius or 14)
+    corner.Parent = frame
+
+    -- Lớp phản chiếu bề mặt kính chéo (Glass Surface Sheen)
+    local surfaceGrad = Instance.new("UIGradient")
+    surfaceGrad.Rotation = 125
+    surfaceGrad.Color = ColorSequence.new({
+        ColorSequenceKeypoint.new(0.0, Color3.fromRGB(255, 255, 255)),
+        ColorSequenceKeypoint.new(0.45, ActiveTheme.GlassBg),
+        ColorSequenceKeypoint.new(1.0, Color3.fromRGB(8, 12, 20))
+    })
+    surfaceGrad.Transparency = NumberSequence.new({
+        NumberSequenceKeypoint.new(0.0, isElevated and 0.72 or 0.84),
+        NumberSequenceKeypoint.new(0.4, 0.92),
+        NumberSequenceKeypoint.new(1.0, 0.88)
+    })
+    surfaceGrad.Parent = frame
+
+    -- Viền khúc xạ ánh sáng kính (Glass Rim Refraction)
+    local stroke = Instance.new("UIStroke")
+    stroke.Thickness = strokeThick or 1.25
+    stroke.Color = Color3.new(1, 1, 1)
+    stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+    stroke.Parent = frame
+
+    local rimGrad = Instance.new("UIGradient")
+    rimGrad.Rotation = 45
+    rimGrad.Color = ColorSequence.new({
+        ColorSequenceKeypoint.new(0.0, Color3.fromRGB(255, 255, 255)),
+        ColorSequenceKeypoint.new(0.5, ActiveTheme.Accent),
+        ColorSequenceKeypoint.new(1.0, Color3.fromRGB(255, 255, 255))
+    })
+    rimGrad.Transparency = NumberSequence.new({
+        NumberSequenceKeypoint.new(0.0, 0.12),
+        NumberSequenceKeypoint.new(0.5, 0.45),
+        NumberSequenceKeypoint.new(1.0, 0.78)
+    })
+    rimGrad.Parent = stroke
+
+    table.insert(GlassRefractions, {
+        Frame = frame,
+        SurfaceGrad = surfaceGrad,
+        RimGrad = rimGrad
+    })
+    return stroke
+end
+
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "MaoPhacV9_PureLiquidGlass"
+ScreenGui.ResetOnSpawn = false
+ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+ScreenGui.Parent = CoreGui
+
+local vp = Camera and Camera.ViewportSize or Vector2.new(800, 450)
+local WinW = math.clamp(math.floor(vp.X * 0.63), 368, 525)
+local WinH = math.clamp(math.floor(vp.Y * 0.69), 240, 326)
+
+-- Hệ thống thông báo kính mờ nổi (Liquid Glass Toast Banner)
+local ToastHolder = Instance.new("Frame")
+ToastHolder.Size = UDim2.new(0, 290, 0, 32)
+ToastHolder.Position = UDim2.new(0.5, -145, 0, -45)
+ToastHolder.Parent = ScreenGui
+ApplyGlassMaterial(ToastHolder, 16, 0.22, 1.3, true)
+
+local ToastLabel = Instance.new("TextLabel")
+ToastLabel.Size = UDim2.new(1, -20, 1, 0)
+ToastLabel.Position = UDim2.new(0, 10, 0, 0)
+ToastLabel.BackgroundTransparency = 1
+ToastLabel.Text = "✨ MaoPhac v9 Liquid Glass sẵn sàng"
+ToastLabel.TextColor3 = Color3.fromRGB(248, 250, 252)
+ToastLabel.Font = Enum.Font.GothamBold
+ToastLabel.TextSize = 11
+ToastLabel.TextTruncate = Enum.TextTruncate.AtEnd
+ToastLabel.Parent = ToastHolder
+
+local ToastSerial = 0
+local function ShowGlassToast(msg)
+    ToastSerial = ToastSerial + 1
+    local myId = ToastSerial
+    ToastLabel.Text = "✨ " .. tostring(msg)
+    TweenService:Create(ToastHolder, TweenInfo.new(0.32, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
+        Position = UDim2.new(0.5, -145, 0, 12)
+    }):Play()
+    task.delay(3.0, function()
+        if ToastSerial == myId then
+            TweenService:Create(ToastHolder, TweenInfo.new(0.3, Enum.EasingStyle.Quint, Enum.EasingDirection.In), {
+                Position = UDim2.new(0.5, -145, 0, -45)
+            }):Play()
+        end
+    end)
+end
+
+-- Nút nổi dạng viên kính lỏng (MP v9 Floating Capsule)
+local FloatBtn = Instance.new("TextButton")
+FloatBtn.Name = "MPv9_GlassCapsule"
+FloatBtn.Size = UDim2.new(0, 50, 0, 50)
+FloatBtn.Position = UDim2.new(0, 14, 0.25, 0)
+FloatBtn.Text = "MP v9"
+FloatBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+FloatBtn.Font = Enum.Font.GothamBlack
+FloatBtn.TextSize = 12
+FloatBtn.AutoButtonColor = false
+FloatBtn.Parent = ScreenGui
+ApplyGlassMaterial(FloatBtn, 18, 0.20, 1.6, true)
+
+-- Bóng đổ chiều sâu đa lớp cho khung chính
+local AmbientShadow = Instance.new("Frame")
+AmbientShadow.Size = UDim2.new(0, WinW + 14, 0, WinH + 14)
+AmbientShadow.Position = UDim2.new(0.5, -(WinW + 14) / 2, 0.5, -(WinH + 14) / 2 + 4)
+AmbientShadow.BackgroundColor3 = Color3.fromRGB(4, 8, 16)
+AmbientShadow.BackgroundTransparency = 0.52
+AmbientShadow.BorderSizePixel = 0
+AmbientShadow.Parent = ScreenGui
+Instance.new("UICorner", AmbientShadow).CornerRadius = UDim.new(0, 22)
+
+-- Khung chính Liquid Glass
+local MainFrame = Instance.new("Frame")
+MainFrame.Name = "MainFrame"
+MainFrame.Size = UDim2.new(0, WinW, 0, WinH)
+MainFrame.Position = UDim2.new(0.5, -WinW / 2, 0.5, -WinH / 2)
+MainFrame.Active = true
+MainFrame.Parent = ScreenGui
+ApplyGlassMaterial(MainFrame, 18, 0.24, 1.5, true)
+
+local function SyncShadowPosition()
+    AmbientShadow.Position = UDim2.new(
+        MainFrame.Position.X.Scale, MainFrame.Position.X.Offset - 7,
+        MainFrame.Position.Y.Scale, MainFrame.Position.Y.Offset - 3
+    )
+    AmbientShadow.Visible = MainFrame.Visible
+end
+
+local function MakeDraggable(dragHandle, moveTarget, onMove)
+    local dragging, dragInput, dragStart, startPos
+    dragHandle.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = true
+            dragStart = input.Position
+            startPos = moveTarget.Position
+            input.Changed:Connect(function()
+                if input.UserInputState == Enum.UserInputState.End then
+                    dragging = false
+                end
+            end)
+        end
+    end)
+    dragHandle.InputChanged:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+            dragInput = input
+        end
+    end)
+    AddConn(UserInputService.InputChanged:Connect(function(input)
+        if input == dragInput and dragging then
+            local delta = input.Position - dragStart
+            moveTarget.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+            if onMove then onMove() end
+        end
+    end))
+end
+
+MakeDraggable(FloatBtn, FloatBtn)
+FloatBtn.MouseButton1Click:Connect(function()
+    MainFrame.Visible = not MainFrame.Visible
+    AmbientShadow.Visible = MainFrame.Visible
+end)
+
+-- Thanh tiêu đề kính nổi (Floating Glass Header)
+local TopBar = Instance.new("Frame")
+TopBar.Size = UDim2.new(1, -12, 0, 32)
+TopBar.Position = UDim2.new(0, 6, 0, 6)
+TopBar.Parent = MainFrame
+ApplyGlassMaterial(TopBar, 12, 0.42, 1.0, false)
+MakeDraggable(TopBar, MainFrame, SyncShadowPosition)
+
+local TitleLbl = Instance.new("TextLabel")
+TitleLbl.Size = UDim2.new(0.46, 0, 1, 0)
+TitleLbl.Position = UDim2.new(0, 10, 0, 0)
+TitleLbl.BackgroundTransparency = 1
+TitleLbl.Text = "✦ MAOPHAC v9 • LIQUID GLASS"
+TitleLbl.TextColor3 = ActiveTheme.Accent
+TitleLbl.Font = Enum.Font.GothamBlack
+TitleLbl.TextSize = 11
+TitleLbl.TextXAlignment = Enum.TextXAlignment.Left
+TitleLbl.Parent = TopBar
+
+local StatusLbl = Instance.new("TextLabel")
+StatusLbl.Size = UDim2.new(0.43, 0, 1, 0)
+StatusLbl.Position = UDim2.new(0.46, 0, 0, 0)
+StatusLbl.BackgroundTransparency = 1
+StatusLbl.Text = "● Sẵn sàng"
+StatusLbl.TextColor3 = Color3.fromRGB(224, 242, 254)
+StatusLbl.Font = Enum.Font.GothamMedium
+StatusLbl.TextSize = 10
+StatusLbl.TextXAlignment = Enum.TextXAlignment.Right
+StatusLbl.TextTruncate = Enum.TextTruncate.AtEnd
+StatusLbl.Parent = TopBar
+
+local CloseBtn = Instance.new("TextButton")
+CloseBtn.Size = UDim2.new(0, 24, 0, 22)
+CloseBtn.Position = UDim2.new(1, -28, 0.5, -11)
+CloseBtn.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+CloseBtn.BackgroundTransparency = 0.82
+CloseBtn.Text = "—"
+CloseBtn.TextColor3 = Color3.new(1, 1, 1)
+CloseBtn.Font = Enum.Font.GothamBold
+CloseBtn.TextSize = 11
+CloseBtn.Parent = TopBar
+Instance.new("UICorner", CloseBtn).CornerRadius = UDim.new(0, 8)
+CloseBtn.MouseButton1Click:Connect(function()
+    MainFrame.Visible = false
+    AmbientShadow.Visible = false
+end)
+
+task.spawn(function()
+    while task.wait(0.35) do
+        if getgenv().MaoPhacV9_Stopped then break end
+        StatusLbl.Text = "● " .. CurrentTaskStatus
+    end
+end)
+
+-- Cột Tab bên trái dạng kính mờ (Glass Dock Sidebar)
+local TabSidebar = Instance.new("ScrollingFrame")
+TabSidebar.Size = UDim2.new(0, 110, 1, -48)
+TabSidebar.Position = UDim2.new(0, 6, 0, 42)
+TabSidebar.BorderSizePixel = 0
+TabSidebar.ScrollBarThickness = 0
+TabSidebar.AutomaticCanvasSize = Enum.AutomaticSize.Y
+TabSidebar.CanvasSize = UDim2.new(0, 0, 0, 0)
+TabSidebar.Parent = MainFrame
+ApplyGlassMaterial(TabSidebar, 13, 0.44, 1.0, false)
+
+local TabListLayout = Instance.new("UIListLayout")
+TabListLayout.Padding = UDim.new(0, 5)
+TabListLayout.SortOrder = Enum.SortOrder.LayoutOrder
+TabListLayout.Parent = TabSidebar
+
+local TabPad = Instance.new("UIPadding")
+TabPad.PaddingTop = UDim.new(0, 6)
+TabPad.PaddingBottom = UDim.new(0, 6)
+TabPad.PaddingLeft = UDim.new(0, 5)
+TabPad.PaddingRight = UDim.new(0, 5)
+TabPad.Parent = TabSidebar
+
+local ContentHolder = Instance.new("Frame")
+ContentHolder.Size = UDim2.new(1, -128, 1, -48)
+ContentHolder.Position = UDim2.new(0, 122, 0, 42)
+ContentHolder.BackgroundTransparency = 1
+ContentHolder.Parent = MainFrame
+
+local AllTabs = {}
+local ActiveTabName = nil
+
+-- ====================================================================
+-- 9. TẠO TAB + THANH CHỌN NHANH (PILL BAR) + GLASS CARDS
+-- ====================================================================
+local function CreateTab(tabTitle, iconText)
+    local tabBtn = Instance.new("TextButton")
+    tabBtn.Size = UDim2.new(1, 0, 0, 29)
+    tabBtn.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+    tabBtn.BackgroundTransparency = 0.90
+    tabBtn.Text = iconText .. " " .. tabTitle
+    tabBtn.TextColor3 = Color3.fromRGB(226, 232, 240)
+    tabBtn.Font = Enum.Font.GothamBold
+    tabBtn.TextSize = 10
+    tabBtn.TextXAlignment = Enum.TextXAlignment.Left
+    tabBtn.AutoButtonColor = false
+    tabBtn.Parent = TabSidebar
+    Instance.new("UICorner", tabBtn).CornerRadius = UDim.new(0, 9)
+
+    local btnPad = Instance.new("UIPadding")
+    btnPad.PaddingLeft = UDim.new(0, 7)
+    btnPad.Parent = tabBtn
+
+    local tabStroke = Instance.new("UIStroke")
+    tabStroke.Color = ActiveTheme.Accent
+    tabStroke.Thickness = 1.1
+    tabStroke.Transparency = 1
+    tabStroke.Parent = tabBtn
+
+    local pageContainer = Instance.new("Frame")
+    pageContainer.Size = UDim2.new(1, 0, 1, 0)
+    pageContainer.BackgroundTransparency = 1
+    pageContainer.Visible = false
+    pageContainer.Parent = ContentHolder
+
+    -- Thanh Pill điều hướng nhanh trên đỉnh Tab
+    local jumpBar = Instance.new("ScrollingFrame")
+    jumpBar.Name = "QuickJumpBar"
+    jumpBar.Size = UDim2.new(1, 0, 0, 30)
+    jumpBar.Position = UDim2.new(0, 0, 0, 0)
+    jumpBar.BorderSizePixel = 0
+    jumpBar.ScrollBarThickness = 0
+    jumpBar.ScrollingDirection = Enum.ScrollingDirection.X
+    jumpBar.AutomaticCanvasSize = Enum.AutomaticSize.X
+    jumpBar.CanvasSize = UDim2.new(0, 0, 0, 0)
+    jumpBar.Parent = pageContainer
+    ApplyGlassMaterial(jumpBar, 11, 0.42, 1.0, false)
+
+    local jumpLayout = Instance.new("UIListLayout")
+    jumpLayout.FillDirection = Enum.FillDirection.Horizontal
+    jumpLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+    jumpLayout.Padding = UDim.new(0, 5)
+    jumpLayout.SortOrder = Enum.SortOrder.LayoutOrder
+    jumpLayout.Parent = jumpBar
+
+    local jumpPad = Instance.new("UIPadding")
+    jumpPad.PaddingLeft = UDim.new(0, 6)
+    jumpPad.PaddingRight = UDim.new(0, 6)
+    jumpPad.Parent = jumpBar
+
+    local pageScroll = Instance.new("ScrollingFrame")
+    pageScroll.Size = UDim2.new(1, 0, 1, -35)
+    pageScroll.Position = UDim2.new(0, 0, 0, 35)
+    pageScroll.BackgroundTransparency = 1
+    pageScroll.BorderSizePixel = 0
+    pageScroll.ScrollBarThickness = 2
+    pageScroll.ScrollBarImageColor3 = ActiveTheme.Accent
+    pageScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+    pageScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+    pageScroll.Parent = pageContainer
+
+    local pageLayout = Instance.new("UIListLayout")
+    pageLayout.Padding = UDim.new(0, 8)
+    pageLayout.SortOrder = Enum.SortOrder.LayoutOrder
+    pageLayout.Parent = pageScroll
+
+    local pagePad = Instance.new("UIPadding")
+    pagePad.PaddingBottom = UDim.new(0, 12)
+    pagePad.PaddingRight = UDim.new(0, 4)
+    pagePad.Parent = pageScroll
+
+    local sectionsList = {}
+    local currentHighlightedPill = nil
+
+    local function HighlightPill(targetPill)
+        if currentHighlightedPill == targetPill then return end
+        currentHighlightedPill = targetPill
+        for _, item in ipairs(sectionsList) do
+            local isSel = (item.Pill == targetPill)
+            TweenService:Create(item.Pill, TweenInfo.new(0.2, Enum.EasingStyle.Quint), {
+                BackgroundColor3 = isSel and ActiveTheme.Accent or Color3.fromRGB(255, 255, 255),
+                BackgroundTransparency = isSel and 0.18 or 0.88,
+                TextColor3 = isSel and Color3.fromRGB(10, 16, 28) or Color3.fromRGB(241, 245, 249)
+            }):Play()
+        end
+        if targetPill then
+            local pillCenter = (targetPill.AbsolutePosition.X - jumpBar.AbsolutePosition.X) + jumpBar.CanvasPosition.X + (targetPill.AbsoluteSize.X / 2)
+            local targetX = math.max(0, pillCenter - (jumpBar.AbsoluteSize.X / 2))
+            TweenService:Create(jumpBar, TweenInfo.new(0.24, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
+                CanvasPosition = Vector2.new(targetX, 0)
+            }):Play()
+        end
+    end
+
+    pageScroll:GetPropertyChangedSignal("CanvasPosition"):Connect(function()
+        local curY = pageScroll.CanvasPosition.Y + 20
+        local bestItem = sectionsList[1]
+        for _, item in ipairs(sectionsList) do
+            local relY = item.Card.AbsolutePosition.Y - pageScroll.AbsolutePosition.Y + pageScroll.CanvasPosition.Y
+            if curY >= relY then
+                bestItem = item
+            end
+        end
+        if bestItem then
+            HighlightPill(bestItem.Pill)
+        end
+    end)
+
+    local TabObj = {}
+
+    function TabObj:AddSection(shortLabel, fullTitle)
+        local pill = Instance.new("TextButton")
+        pill.Size = UDim2.new(0, 0, 0, 21)
+        pill.AutomaticSize = Enum.AutomaticSize.X
+        pill.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+        pill.BackgroundTransparency = 0.88
+        pill.Text = shortLabel
+        pill.TextColor3 = Color3.fromRGB(241, 245, 249)
+        pill.Font = Enum.Font.GothamBold
+        pill.TextSize = 10
+        pill.AutoButtonColor = false
+        pill.Parent = jumpBar
+        Instance.new("UICorner", pill).CornerRadius = UDim.new(1, 0)
+
+        local pPad = Instance.new("UIPadding")
+        pPad.PaddingLeft = UDim.new(0, 9)
+        pPad.PaddingRight = UDim.new(0, 9)
+        pPad.Parent = pill
+
+        -- Thẻ chức năng kính mờ đa lớp (Frosted Glass Card)
+        local card = Instance.new("Frame")
+        card.Size = UDim2.new(1, 0, 0, 0)
+        card.AutomaticSize = Enum.AutomaticSize.Y
+        card.Parent = pageScroll
+        ApplyGlassMaterial(card, 13, 0.45, 1.15, false)
+
+        local cardLayout = Instance.new("UIListLayout")
+        cardLayout.Padding = UDim.new(0, 6)
+        cardLayout.SortOrder = Enum.SortOrder.LayoutOrder
+        cardLayout.Parent = card
+
+        local cardPad = Instance.new("UIPadding")
+        cardPad.PaddingTop = UDim.new(0, 7)
+        cardPad.PaddingBottom = UDim.new(0, 8)
+        cardPad.PaddingLeft = UDim.new(0, 8)
+        cardPad.PaddingRight = UDim.new(0, 8)
+        cardPad.Parent = card
+
+        local header = Instance.new("TextLabel")
+        header.Size = UDim2.new(1, 0, 0, 18)
+        header.BackgroundTransparency = 1
+        header.Text = "◈ " .. (fullTitle or shortLabel)
+        header.TextColor3 = ActiveTheme.Accent
+        header.Font = Enum.Font.GothamBlack
+        header.TextSize = 11
+        header.TextXAlignment = Enum.TextXAlignment.Left
+        header.Parent = card
+
+        table.insert(sectionsList, {Pill = pill, Card = card})
+        if #sectionsList == 1 then
+            HighlightPill(pill)
+        end
+
+        pill.MouseButton1Click:Connect(function()
+            HighlightPill(pill)
+            local targetY = math.max(0, card.AbsolutePosition.Y - pageScroll.AbsolutePosition.Y + pageScroll.CanvasPosition.Y)
+            TweenService:Create(pageScroll, TweenInfo.new(0.28, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
+                CanvasPosition = Vector2.new(0, targetY)
+            }):Play()
+        end)
+
+        local CardAPI = {}
+
+        function CardAPI:AddToggle(label, configKey, callback)
+            local row = Instance.new("TextButton")
+            row.Size = UDim2.new(1, 0, 0, 28)
+            row.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+            row.BackgroundTransparency = 0.91
+            row.Text = ""
+            row.AutoButtonColor = false
+            row.Parent = card
+            Instance.new("UICorner", row).CornerRadius = UDim.new(0, 9)
+
+            local rowStroke = Instance.new("UIStroke")
+            rowStroke.Color = Color3.fromRGB(255, 255, 255)
+            rowStroke.Thickness = 0.8
+            rowStroke.Transparency = 0.85
+            rowStroke.Parent = row
+
+            local txt = Instance.new("TextLabel")
+            txt.Size = UDim2.new(1, -50, 1, 0)
+            txt.Position = UDim2.new(0, 9, 0, 0)
+            txt.BackgroundTransparency = 1
+            txt.Text = label
+            txt.TextColor3 = Color3.fromRGB(248, 250, 252)
+            txt.Font = Enum.Font.GothamMedium
+            txt.TextSize = 11
+            txt.TextXAlignment = Enum.TextXAlignment.Left
+            txt.TextTruncate = Enum.TextTruncate.AtEnd
+            txt.Parent = row
+
+            local switchBg = Instance.new("Frame")
+            switchBg.Size = UDim2.new(0, 36, 0, 18)
+            switchBg.Position = UDim2.new(1, -43, 0.5, -9)
+            switchBg.BackgroundColor3 = Config[configKey] and ActiveTheme.Accent or Color3.fromRGB(255, 255, 255)
+            switchBg.BackgroundTransparency = Config[configKey] and 0.15 or 0.82
+            switchBg.Parent = row
+            Instance.new("UICorner", switchBg).CornerRadius = UDim.new(1, 0)
+
+            local swStroke = Instance.new("UIStroke")
+            swStroke.Color = Color3.new(1, 1, 1)
+            swStroke.Thickness = 0.9
+            swStroke.Transparency = 0.65
+            swStroke.Parent = switchBg
+
+            local knob = Instance.new("Frame")
+            knob.Size = UDim2.new(0, 14, 0, 14)
+            knob.Position = Config[configKey] and UDim2.new(1, -16, 0.5, -7) or UDim2.new(0, 2, 0.5, -7)
+            knob.BackgroundColor3 = Color3.new(1, 1, 1)
+            knob.Parent = switchBg
+            Instance.new("UICorner", knob).CornerRadius = UDim.new(1, 0)
+
+            local function RefreshVisual()
+                local on = Config[configKey]
+                TweenService:Create(switchBg, TweenInfo.new(0.18, Enum.EasingStyle.Quint), {
+                    BackgroundColor3 = on and ActiveTheme.Accent or Color3.fromRGB(255, 255, 255),
+                    BackgroundTransparency = on and 0.15 or 0.82
+                }):Play()
+                TweenService:Create(knob, TweenInfo.new(0.18, Enum.EasingStyle.Quint), {
+                    Position = on and UDim2.new(1, -16, 0.5, -7) or UDim2.new(0, 2, 0.5, -7)
+                }):Play()
+            end
+
+            row.MouseButton1Click:Connect(function()
+                Config[configKey] = not Config[configKey]
+                RefreshVisual()
+                SaveConfig()
+                if callback then pcall(callback, Config[configKey]) end
+            end)
+        end
+
+        function CardAPI:AddButton(label, callback)
+            local btn = Instance.new("TextButton")
+            btn.Size = UDim2.new(1, 0, 0, 28)
+            btn.BackgroundColor3 = ActiveTheme.Accent
+            btn.BackgroundTransparency = 0.72
+            btn.Text = label
+            btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+            btn.Font = Enum.Font.GothamBold
+            btn.TextSize = 11
+            btn.AutoButtonColor = false
+            btn.Parent = card
+            Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 9)
+
+            local bStroke = Instance.new("UIStroke")
+            bStroke.Color = Color3.new(1, 1, 1)
+            bStroke.Thickness = 1.0
+            bStroke.Transparency = 0.55
+            bStroke.Parent = btn
+
+            btn.MouseButton1Click:Connect(function()
+                TweenService:Create(btn, TweenInfo.new(0.12), {BackgroundTransparency = 0.42}):Play()
+                task.delay(0.15, function()
+                    TweenService:Create(btn, TweenInfo.new(0.18), {BackgroundTransparency = 0.72}):Play()
+                end)
+                if callback then pcall(callback) end
+            end)
+        end
+
+        function CardAPI:AddDropdown(label, configKey, options, callback)
+            local holder = Instance.new("Frame")
+            holder.Size = UDim2.new(1, 0, 0, 28)
+            holder.AutomaticSize = Enum.AutomaticSize.Y
+            holder.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+            holder.BackgroundTransparency = 0.91
+            holder.Parent = card
+            Instance.new("UICorner", holder).CornerRadius = UDim.new(0, 9)
+
+            local hStroke = Instance.new("UIStroke")
+            hStroke.Color = Color3.new(1, 1, 1)
+            hStroke.Thickness = 0.8
+            hStroke.Transparency = 0.85
+            hStroke.Parent = holder
+
+            local hLayout = Instance.new("UIListLayout")
+            hLayout.SortOrder = Enum.SortOrder.LayoutOrder
+            hLayout.Parent = holder
+
+            local topBtn = Instance.new("TextButton")
+            topBtn.Size = UDim2.new(1, 0, 0, 28)
+            topBtn.BackgroundTransparency = 1
+            topBtn.Text = string.format("  %s:  [%s]  ▾", label, tostring(Config[configKey]))
+            topBtn.TextColor3 = Color3.fromRGB(248, 250, 252)
+            topBtn.Font = Enum.Font.GothamMedium
+            topBtn.TextSize = 11
+            topBtn.TextXAlignment = Enum.TextXAlignment.Left
+            topBtn.Parent = holder
+
+            local dropList = Instance.new("ScrollingFrame")
+            dropList.Size = UDim2.new(1, 0, 0, math.min(#options * 24, 120))
+            dropList.BackgroundTransparency = 1
+            dropList.ScrollBarThickness = 2
+            dropList.AutomaticCanvasSize = Enum.AutomaticSize.Y
+            dropList.CanvasSize = UDim2.new(0, 0, 0, 0)
+            dropList.Visible = false
+            dropList.Parent = holder
+
+            local dLayout = Instance.new("UIListLayout")
+            dLayout.Padding = UDim.new(0, 3)
+            dLayout.Parent = dropList
+
+            for _, opt in ipairs(options) do
+                local optBtn = Instance.new("TextButton")
+                optBtn.Size = UDim2.new(1, -8, 0, 22)
+                optBtn.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+                optBtn.BackgroundTransparency = 0.88
+                optBtn.Text = "   • " .. tostring(opt)
+                optBtn.TextColor3 = Color3.fromRGB(226, 232, 240)
+                optBtn.Font = Enum.Font.Gotham
+                optBtn.TextSize = 10
+                optBtn.TextXAlignment = Enum.TextXAlignment.Left
+                optBtn.Parent = dropList
+                Instance.new("UICorner", optBtn).CornerRadius = UDim.new(0, 7)
+
+                optBtn.MouseButton1Click:Connect(function()
+                    Config[configKey] = opt
+                    topBtn.Text = string.format("  %s:  [%s]  ▾", label, tostring(opt))
+                    dropList.Visible = false
+                    SaveConfig()
+                    if callback then pcall(callback, opt) end
+                end)
+            end
+
+            topBtn.MouseButton1Click:Connect(function()
+                dropList.Visible = not dropList.Visible
+            end)
+        end
+
+        function CardAPI:AddSlider(label, configKey, minVal, maxVal, stepDecimals, callback)
+            local box = Instance.new("Frame")
+            box.Size = UDim2.new(1, 0, 0, 42)
+            box.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+            box.BackgroundTransparency = 0.91
+            box.Parent = card
+            Instance.new("UICorner", box).CornerRadius = UDim.new(0, 9)
+
+            local bStroke = Instance.new("UIStroke")
+            bStroke.Color = Color3.new(1, 1, 1)
+            bStroke.Thickness = 0.8
+            bStroke.Transparency = 0.85
+            bStroke.Parent = box
+
+            local valLbl = Instance.new("TextLabel")
+            valLbl.Size = UDim2.new(1, -18, 0, 18)
+            valLbl.Position = UDim2.new(0, 9, 0, 3)
+            valLbl.BackgroundTransparency = 1
+            valLbl.Text = string.format("%s: %s", label, tostring(Config[configKey]))
+            valLbl.TextColor3 = Color3.fromRGB(248, 250, 252)
+            valLbl.Font = Enum.Font.GothamMedium
+            valLbl.TextSize = 10
+            valLbl.TextXAlignment = Enum.TextXAlignment.Left
+            valLbl.Parent = box
+
+            local track = Instance.new("TextButton")
+            track.Size = UDim2.new(1, -18, 0, 8)
+            track.Position = UDim2.new(0, 9, 0, 25)
+            track.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+            track.BackgroundTransparency = 0.82
+            track.Text = ""
+            track.AutoButtonColor = false
+            track.Parent = box
+            Instance.new("UICorner", track).CornerRadius = UDim.new(1, 0)
+
+            local initAlpha = math.clamp((Config[configKey] - minVal) / math.max(0.01, maxVal - minVal), 0, 1)
+            local fill = Instance.new("Frame")
+            fill.Size = UDim2.new(initAlpha, 0, 1, 0)
+            fill.BackgroundColor3 = ActiveTheme.Accent
+            fill.BackgroundTransparency = 0.1
+            fill.Parent = track
+            Instance.new("UICorner", fill).CornerRadius = UDim.new(1, 0)
+
+            local thumb = Instance.new("Frame")
+            thumb.Size = UDim2.new(0, 14, 0, 14)
+            thumb.AnchorPoint = Vector2.new(0.5, 0.5)
+            thumb.Position = UDim2.new(1, 0, 0.5, 0)
+            thumb.BackgroundColor3 = Color3.new(1, 1, 1)
+            thumb.Parent = fill
+            Instance.new("UICorner", thumb).CornerRadius = UDim.new(1, 0)
+
+            local sliding = false
+            local function UpdateFromInput(inputPos)
+                local relX = math.clamp((inputPos.X - track.AbsolutePosition.X) / math.max(1, track.AbsoluteSize.X), 0, 1)
+                local rawVal = minVal + (maxVal - minVal) * relX
+                local value = stepDecimals and (math.floor(rawVal * 10 + 0.5) / 10) or math.floor(rawVal + 0.5)
+                Config[configKey] = value
+                fill.Size = UDim2.new(relX, 0, 1, 0)
+                valLbl.Text = string.format("%s: %s", label, tostring(value))
+                if callback then pcall(callback, value) end
+            end
+
+            track.InputBegan:Connect(function(input)
+                if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+                    sliding = true
+                    pageScroll.ScrollingEnabled = false
+                    UpdateFromInput(input.Position)
+                end
+            end)
+
+            AddConn(UserInputService.InputChanged:Connect(function(input)
+                if sliding and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+                    UpdateFromInput(input.Position)
+                end
+            end))
+
+            AddConn(UserInputService.InputEnded:Connect(function(input)
+                if sliding and (input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch) then
+                    sliding = false
+                    pageScroll.ScrollingEnabled = true
+                    SaveConfig()
+                end
+            end))
+        end
+
+        return CardAPI
+    end
+
+    AllTabs[tabTitle] = {
+        Button = tabBtn,
+        Stroke = tabStroke,
+        Container = pageContainer
+    }
+
+    tabBtn.MouseButton1Click:Connect(function()
+        for name, t in pairs(AllTabs) do
+            local active = (name == tabTitle)
+            t.Container.Visible = active
+            TweenService:Create(t.Button, TweenInfo.new(0.2, Enum.EasingStyle.Quint), {
+                BackgroundTransparency = active and 0.72 or 0.90,
+                TextColor3 = active and ActiveTheme.Accent or Color3.fromRGB(226, 232, 240)
+            }):Play()
+            t.Stroke.Transparency = active and 0.25 or 1
+        end
+        ActiveTabName = tabTitle
+    end)
+
+    if not ActiveTabName then
+        tabBtn.BackgroundTransparency = 0.72
+        tabBtn.TextColor3 = ActiveTheme.Accent
+        tabStroke.Transparency = 0.25
+        pageContainer.Visible = true
+        ActiveTabName = tabTitle
+    end
+
+    return TabObj
+end
+
+-- ====================================================================
+-- 10. HỆ THỐNG ESP 5 LỚP & CẢNH BÁO SỰ KIỆN HIẾM
+-- ====================================================================
+local ESPFolder = Instance.new("Folder")
+ESPFolder.Name = "MP_v9_ESP"
+ESPFolder.Parent = CoreGui
+
+local AlertedEvents = {}
+
+local function UpdateESPAndAlerts()
+    for _, child in ipairs(ESPFolder:GetChildren()) do
+        child:Destroy()
+    end
+
+    local _, hrp = GetChar()
+    if not hrp then return end
+
+    local function CreateTag(part, text, color)
+        if not part then return end
+        local bill = Instance.new("BillboardGui")
+        bill.Adornee = part
+        bill.Size = UDim2.new(0, 175, 0, 32)
+        bill.StudsOffset = Vector3.new(0, 3, 0)
+        bill.AlwaysOnTop = true
+        bill.Parent = ESPFolder
+
+        local lbl = Instance.new("TextLabel")
+        lbl.Size = UDim2.new(1, 0, 1, 0)
+        lbl.BackgroundTransparency = 1
+        lbl.Text = text
+        lbl.TextColor3 = color
+        lbl.TextStrokeTransparency = 0.2
+        lbl.Font = Enum.Font.GothamBold
+        lbl.TextSize = 11
+        lbl.Parent = bill
+    end
+
+    if Config.ESP_Players then
+        for _, plr in ipairs(Players:GetPlayers()) do
+            if plr ~= LocalPlayer and plr.Character and plr.Character:FindFirstChild("HumanoidRootPart") then
+                local pHum = plr.Character:FindFirstChildOfClass("Humanoid")
+                local hp = pHum and math.floor(pHum.Health) or 0
+                local d = math.floor((plr.Character.HumanoidRootPart.Position - hrp.Position).Magnitude)
+                CreateTag(plr.Character.HumanoidRootPart, string.format("%s [%d HP • %dm]", plr.Name, hp, d), Color3.fromRGB(255, 110, 110))
+            end
+        end
+    end
+
+    if Config.ESP_Fruits then
+        for _, obj in ipairs(WorldCache.Fruits) do
+            if obj and obj.Parent and obj:FindFirstChild("Handle") then
+                local d = math.floor((obj.Handle.Position - hrp.Position).Magnitude)
+                CreateTag(obj.Handle, string.format("🍎 %s [%dm]", obj.Name, d), Color3.fromRGB(255, 220, 80))
+                if Config.RareEventAlert and not AlertedEvents[obj] then
+                    AlertedEvents[obj] = true
+                    ShowGlassToast("Trái Ác Quỷ xuất hiện: " .. obj.Name)
+                end
+            end
+        end
+    end
+
+    if Config.ESP_Chests then
+        for _, chest in ipairs(WorldCache.Chests) do
+            if chest and chest.Parent and chest.Transparency < 1 then
+                local d = math.floor((chest.Position - hrp.Position).Magnitude)
+                CreateTag(chest, string.format("💰 %s [%dm]", chest.Name, d), Color3.fromRGB(250, 204, 21))
+            end
+        end
+    end
+
+    if Config.ESP_Bosses then
+        local enemies = Workspace:FindFirstChild("Enemies")
+        if enemies then
+            for _, mob in ipairs(enemies:GetChildren()) do
+                local mHum = mob:FindFirstChildOfClass("Humanoid")
+                local mRoot = mob:FindFirstChild("HumanoidRootPart")
+                if mHum and mRoot and mHum.Health > 0 and (mob:FindFirstChild("Boss") or mob.Name:find("Boss") or mob.Name:find("Awakened") or mob.Name:find("Indra") or mob.Name:find("Leviathan")) then
+                    local d = math.floor((mRoot.Position - hrp.Position).Magnitude)
+                    CreateTag(mRoot, string.format("👑 %s [%dm]", mob.Name, d), Color3.fromRGB(244, 114, 182))
+                end
+            end
+        end
+    end
+
+    local map = Workspace:FindFirstChild("Map")
+    if map then
+        local rareList = {
+            {"MysticIsland", "🌙 Mirage Island"},
+            {"PrehistoricIsland", "🌋 Đảo Tiền Sử"},
+            {"KitsuneIsland", "🦊 Đảo Kitsune"},
+            {"FrozenDimension", "❄️ Frozen Dimension"}
+        }
+        for _, info in ipairs(rareList) do
+            local isl = map:FindFirstChild(info[1])
+            if isl then
+                if Config.RareEventAlert and not AlertedEvents[info[1]] then
+                    AlertedEvents[info[1]] = true
+                    ShowGlassToast("Phát hiện sự kiện hiếm: " .. info[2])
+                end
+                if Config.ESP_Islands then
+                    local pivot = isl:GetPivot().Position
+                    local part = isl:FindFirstChildWhichIsA("BasePart", true)
+                    if part then
+                        local d = math.floor((pivot - hrp.Position).Magnitude)
+                        CreateTag(part, string.format("%s [%dm]", info[2], d), Color3.fromRGB(115, 215, 255))
+                    end
+                end
+            else
+                AlertedEvents[info[1]] = nil
+            end
+        end
+    end
+end
+
+task.spawn(function()
+    while task.wait(2.2) do
+        if getgenv().MaoPhacV9_Stopped then break end
+        pcall(UpdateESPAndAlerts)
+    end
+end)
+
+-- ====================================================================
+-- 11. KHỞI TẠO ĐẦY ĐỦ 7 TAB TỔNG HỢP
+-- ====================================================================
+
+-- [TAB 1]: CÀY CẤP & QUÁI (UPDATE 30)
+local TabFarm = CreateTab("Cày Cấp U30", "⚔️")
+
+local SecLevel = TabFarm:AddSection("Cày Cấp", "Cày Cấp Tự Động (Lv 1 -> 2800 • Sea 1 Rework)")
+SecLevel:AddToggle("Auto Farm Level (Tự nhận nhiệm vụ)", "AutoFarmLevel")
+SecLevel:AddDropdown("Vũ khí ưu tiên", "SelectedWeapon", {"Melee", "Sword", "Blox Fruit", "Gun"})
+SecLevel:AddToggle("Fast Attack 5 Tầng (Đánh siêu nhanh)", "FastAttack")
+SecLevel:AddToggle("Đánh thường M1 Trái Ác Quỷ (Magnet/Dragon/Gas/Buddha)", "AutoFruitM1")
+SecLevel:AddToggle("Tự hút Scrap Trái Magnet (Duy trì Stage 3)", "AutoMagnetScrap")
+SecLevel:AddToggle("Gom quái khóa SimulationRadius (Không giật)", "BringMob")
+
+local SecOrbit = TabFarm:AddSection("Bay Mượt 60FPS", "Tinh Chỉnh Độ Cao Thấp & Tốc Độ Bay Chống Giật")
+SecOrbit:AddToggle("Bật bay quỹ đạo tròn quanh mục tiêu (Orbit Mode)", "OrbitMode")
+SecOrbit:AddSlider("Độ cao bay so với quái (Thấp = ít giật)", "FarmHeight", 2, 16, true)
+SecOrbit:AddSlider("Bán kính vòng bay quỹ đạo (Studs)", "OrbitRadius", 4, 18, true)
+SecOrbit:AddSlider("Tốc độ bay hành trình (Chuẩn 250 chống giật lại)", "FlySpeed", 150, 320, false)
+SecOrbit:AddSlider("Tốc độ xoay vòng quỹ đạo", "OrbitSpeed", 1, 10, true)
+
+local SecSecrets = TabFarm:AddSection("40 Bí Mật", "Update 30: 40 Island Secrets (Mở khóa Lv 3000)")
+SecSecrets:AddToggle("Auto Giải 40 Bí Mật Đảo Sea 1 (Lv 2800 -> 3000)", "Auto40Secrets")
+SecSecrets:AddToggle("Tự mở khóa World Map Teleporter (Middle Town)", "AutoUnlockWorldMap")
+
+local SecMastery = TabFarm:AddSection("Thông Thạo", "Cày Thông Thạo Kép (Mobile Touch + Remote)")
+SecMastery:AddToggle("Auto Farm Thông Thạo (Mastery)", "AutoMasteryFarm")
+SecMastery:AddDropdown("Loại cần cày Thông Thạo", "MasteryType", {"Blox Fruit", "Gun", "Sword"})
+SecMastery:AddSlider("Ngưỡng máu kết liễu (%)", "MasteryHealthPct", 5, 60, false)
+
+local SecStats = TabFarm:AddSection("Chỉ Số", "Tự Động Cộng Điểm Chỉ Số (Auto Stats)")
+SecStats:AddToggle("Bật tự động cộng điểm Stats", "AutoStats")
+SecStats:AddDropdown("Chỉ số ưu tiên", "StatTarget", {"Melee", "Defense", "Sword", "Gun", "Blox Fruit"})
+SecStats:AddSlider("Số điểm cộng mỗi nhịp", "StatPointsPerTick", 1, 10, false)
+
+-- [TAB 2]: BOSS, SỰ KIỆN & ENDGAME
+local TabBoss = CreateTab("Boss & Sự Kiện", "👑")
+
+local SecBoss = TabBoss:AddSection("Săn Boss", "Săn Boss Chỉ Định & Toàn Bộ Boss")
+SecBoss:AddDropdown("Chọn Boss mục tiêu", "SelectedBoss", {
+    "Rip Indra", "Dough King", "Cake Prince", "Darkbeard", "Tyrant of the Skies",
+    "Stone", "Island Empress", "Kilo Admiral", "Captain Elephant", "Beautiful Pirate",
+    "Longma", "Awakened Chef", "Saber Expert", "Thunder God", "Wysper"
+})
+SecBoss:AddToggle("Auto Săn Boss đã chọn", "AutoBossSelect")
+SecBoss:AddToggle("Auto Săn Tất Cả Boss đang xuất hiện", "AutoAllBosses")
+SecBoss:AddToggle("Auto Săn Elite Hunter (Yama / Tushita)", "AutoEliteHunter")
+SecBoss:AddToggle("Auto Hạ Cake Prince", "AutoCakePrince")
+SecBoss:AddToggle("Auto Hạ Dough King", "AutoDoughKing")
+SecBoss:AddToggle("Auto Hạ Rip Indra", "AutoRipIndra")
+
+local SecU30Event = TabBoss:AddSection("Sự Kiện U30", "Sự Kiện Magnet Hàng Giờ (XX:00 Update 30)")
+SecU30Event:AddToggle("Auto Săn Quái Magnet XX:00 (Kiếm Magnet Token)", "AutoHourlyMagnetEvent")
+SecU30Event:AddToggle("Auto Quay Magnet Gacha (Middle Town)", "AutoMagnetGacha")
+
+local SecEndgame = TabBoss:AddSection("Dojo & V4", "Dojo Belt, Tộc Draco & Mirage Island")
+SecEndgame:AddToggle("Auto Nhiệm Vụ Dojo Belt (Dragon Talon)", "AutoDojoBelt")
+SecEndgame:AddToggle("Auto Nâng Cấp Tộc Draco V1 - V4", "AutoDracoRace")
+SecEndgame:AddToggle("Auto Tìm Mirage Island & Bánh Răng V4", "AutoMirageGear")
+
+local SecMat = TabBoss:AddSection("Nguyên Liệu", "Tự Động Farm 13 Loại Nguyên Liệu")
+SecMat:AddDropdown("Chọn nguyên liệu", "SelectedMaterial", {
+    "Scrap Metal", "Leather", "Angel Wings", "Magma Ore", "Fish Tail",
+    "Ectoplasm", "Radioactive Material", "Vampire Fang", "Mystic Droplet",
+    "Dragon Scale", "Conjured Cocoa", "Demonic Wisp", "Bones"
+})
+SecMat:AddToggle("Auto Farm Nguyên Liệu đã chọn", "AutoFarmMaterials")
+SecMat:AddToggle("Auto Đổi Xương Ngẫu Nhiên (Death King)", "AutoRandomBones")
+
+-- [TAB 3]: BIỂN, LEVIATHAN & LÁI THUYỀN
+local TabSea = CreateTab("Biển & Leviathan", "🐉")
+
+local SecLevi = TabSea:AddSection("Leviathan", "Săn Leviathan 4 Giai Đoạn (Tự động toàn phần)")
+SecLevi:AddToggle("Auto Săn Leviathan Full (Đút lót -> Biển 6 -> Kéo Tim)", "AutoLeviathan")
+SecLevi:AddToggle("Tự đút lót Spy tìm Frozen Dimension", "AutoBribeSpy")
+SecLevi:AddToggle("Tự mua & triệu hồi thuyền Beast Hunter", "AutoSpawnBeastHunter")
+
+local SecVolcano = TabSea:AddSection("Đảo Tiền Sử", "Sự Kiện Đảo Tiền Sử & Đảo Kitsune")
+SecVolcano:AddToggle("Auto Đảo Tiền Sử (Vá áp suất + Diệt Lava Golem)", "AutoPrehistoricIsland")
+SecVolcano:AddToggle("Auto Đảo Kitsune (Nhặt Azure Ember)", "AutoKitsuneShrine")
+
+local SecSeaEvent = TabSea:AddSection("Quái Biển", "Săn Sea Beast, Terror Shark & Tàu Hải Tặc")
+SecSeaEvent:AddToggle("Auto Săn Sea Beast", "AutoSeaBeast")
+SecSeaEvent:AddToggle("Auto Săn Terror Shark", "AutoTerrorShark")
+SecSeaEvent:AddToggle("Auto Bắn Tàu Hải Tặc / Ghost Ship", "AutoShipRaid")
+
+local SecBoat = TabSea:AddSection("Lái Thuyền Kép", "Raycast 3 Tia Né Đảo + Tự Vượt Kẹt CFrame")
+SecBoat:AddToggle("Bật lái thuyền kép (Raycast + Chống mắc cạn)", "RaycastBoatPilot")
+SecBoat:AddToggle("Tự kéo nhân vật ngồi lại ghế lái nếu bị văng", "AutoReSeatBoat")
+SecBoat:AddSlider("Tốc độ tàu Beast Hunter", "BoatSpeed", 120, 420, false)
+
+-- [TAB 4]: TRÁI, RƯƠNG & RAID
+local TabFruit = CreateTab("Trái, Rương & Raid", "🍎")
+
+local SecFruit = TabFruit:AddSection("Trái Ác Quỷ", "Nhặt Trái, Cất Kho & Quay Gacha")
+SecFruit:AddToggle("Auto Nhặt Trái Ác Quỷ rơi trên bản đồ", "AutoCollectFruit")
+SecFruit:AddToggle("Auto Cất Trái Ác Quỷ vào Kho (Store Fruit)", "AutoStoreFruit")
+SecFruit:AddToggle("Auto Random Trái (Gacha Middle Town / Cafe / Mansion)", "AutoRandomFruit")
+
+local SecChest = TabFruit:AddSection("Săn Rương", "Săn Rương Tiền & Đổi Server Thông Minh")
+SecChest:AddToggle("Auto Nhặt Toàn Bộ Rương Trong Server", "AutoCollectChest")
+SecChest:AddToggle("Tự động Smart Hop khi nhặt hết rương", "AutoHopChest")
+
+local SecRaid = TabFruit:AddSection("Auto Raid", "Mua Chip, Mở Raid & Thức Tỉnh Chiêu")
+SecRaid:AddDropdown("Chọn Chip Raid", "SelectedRaidChip", {
+    "Flame", "Ice", "Quake", "Light", "Dark", "Spider",
+    "Rumble", "Magma", "Buddha", "Sand", "Phoenix", "Dough"
+})
+SecRaid:AddToggle("Auto Mua Chip Raid", "AutoBuyChip")
+SecRaid:AddToggle("Auto Vào Phòng & Khởi Động Raid", "AutoStartRaid")
+SecRaid:AddToggle("Auto Diệt Quái Phòng Raid (Kill Aura)", "AutoKillAuraRaid")
+SecRaid:AddToggle("Auto Thức Tỉnh Chiêu Sau Khi Xong Raid", "AutoAwakenMove")
+
+-- [TAB 5]: PVP & AUTO BOUNTY
+local TabPvP = CreateTab("PvP & Bounty", "🎯")
+
+local SecBounty = TabPvP:AddSection("Auto Bounty", "Tự Động Săn Bounty Toàn Server")
+SecBounty:AddToggle("Bật Auto Bounty Hunter", "AutoBountyHunt")
+SecBounty:AddToggle("Tự Smart Hop khi hạ hết người trong server", "AutoBountyHop")
+SecBounty:AddToggle("Dự đoán hướng chạy mục tiêu (Aimbot Predict)", "SilentAimPredict")
+
+local SecCombo = TabPvP:AddSection("Combo Kép", "Xả Chiêu Kép (Mobile Touch GUI + Remote/Key)")
+SecCombo:AddToggle("Dùng chiêu Melee (Z / X / C)", "ComboUseMelee")
+SecCombo:AddToggle("Dùng chiêu Blox Fruit (Z / X / C / V)", "ComboUseFruit")
+SecCombo:AddToggle("Dùng chiêu Sword (Z / X)", "ComboUseSword")
+SecCombo:AddToggle("Dùng chiêu Gun (Z / X)", "ComboUseGun")
+
+local SecDef = TabPvP:AddSection("Hitbox & Haki", "Hitbox Mở Rộng, Haki & Thoát Hiểm")
+SecDef:AddToggle("Mở rộng Hitbox kẻ địch (Tự hoàn nguyên khi tắt)", "HitboxExpander")
+SecDef:AddSlider("Kích thước Hitbox", "HitboxSize", 6, 42, false)
+SecDef:AddToggle("Auto Thoát Hiểm Bay Lên Trời Khi Máu Thấp", "AutoSafeEscape")
+SecDef:AddSlider("Ngưỡng máu thoát hiểm (%)", "SafeEscapeHP", 10, 65, false)
+SecDef:AddToggle("Auto Bật Buso Haki", "AutoBusoHaki")
+SecDef:AddToggle("Auto Bật Ken Haki (Quan Sát)", "AutoKenHaki")
+SecDef:AddToggle("Auto Kích Hoạt Tộc V3", "AutoRaceV3")
+SecDef:AddToggle("Auto Biến Hình Tộc V4", "AutoRaceV4")
+
+-- [TAB 6]: DỊCH CHUYỂN & CỬA HÀNG
+local TabTP = CreateTab("Dịch Chuyển & Shop", "🧭")
+
+local SecSeaTP = TabTP:AddSection("Chuyển Sea", "Dịch Chuyển Nhanh Giữa 3 Sea")
+SecSeaTP:AddButton("Dịch chuyển sang Sea 1 (First Sea Rework)", function() InvokeCommF("TravelMain") end)
+SecSeaTP:AddButton("Dịch chuyển sang Sea 2 (Second Sea)", function() InvokeCommF("TravelDressrosa") end)
+SecSeaTP:AddButton("Dịch chuyển sang Sea 3 (Third Sea)", function() InvokeCommF("TravelZou") end)
+
+local SecIslandTP = TabTP:AddSection("Đảo & NPC", "Dịch Chuyển Nhanh Tới Đảo & NPC Quan Trọng")
+local IslandCoords = {
+    ["Middle Town (Gacha & Secrets Master)"] = CFrame.new(-655, 8, 1436),
+    ["Jungle (Sea 1)"] = CFrame.new(-1249, 12, 341),
+    ["Pirate Village (Sea 1)"] = CFrame.new(-1122, 5, 3855),
+    ["Desert (Sea 1)"] = CFrame.new(1094, 7, 4192),
+    ["Marine Fortress (Sea 1)"] = CFrame.new(-4505, 21, 4260),
+    ["Skylands Upper (Sea 1)"] = CFrame.new(-7894, 5547, -380),
+    ["Underwater City (Sea 1)"] = CFrame.new(61163, 12, 1819),
+    ["Cafe (Sea 2)"] = CFrame.new(-380, 77, 255),
+    ["Dark Arena (Sea 2)"] = CFrame.new(3780, 23, -3498),
+    ["Mansion / Floating Turtle (Sea 3)"] = CFrame.new(-12463, 375, -7566),
+    ["Castle on the Sea (Sea 3)"] = CFrame.new(-5075, 315, -3150),
+    ["Hydra Island (Sea 3)"] = CFrame.new(5749, 611, -276),
+    ["Dragon Dojo (Sea 3 Hydra)"] = CFrame.new(5832, 1205, 860),
+    ["Haunted Castle (Sea 3)"] = CFrame.new(-9515, 142, 5535),
+    ["Sea of Treats / Cake Land (Sea 3)"] = CFrame.new(-2021, 38, -12028),
+    ["Tiki Outpost / Leviathan (Sea 3)"] = CFrame.new(-16546, 55, -172)
+}
+local IslandNames = {}
+for k in pairs(IslandCoords) do table.insert(IslandNames, k) end
+table.sort(IslandNames)
+
+SecIslandTP:AddDropdown("Chọn địa điểm đến", "SelectedIslandTP", IslandNames)
+SecIslandTP:AddButton("Dịch Chuyển Ngay Tới Địa Điểm Đã Chọn", function()
+    local cf = IslandCoords[Config.SelectedIslandTP]
+    if cf then
+        local _, hrp = GetChar()
+        if hrp then
+            hrp.CFrame = cf
+            ShowGlassToast("Đã tới: " .. Config.SelectedIslandTP)
+        end
+    end
+end)
+
+local SecShop = TabTP:AddSection("Cửa Hàng Võ", "Mua Nhanh Võ Thuật, Reset Chỉ Số & Đổi Tộc")
+SecShop:AddButton("Mua Godhuman", function() InvokeCommF("BuyGodhuman") end)
+SecShop:AddButton("Mua Sanguine Art", function() InvokeCommF("BuySanguineArt") end)
+SecShop:AddButton("Mua Dragon Talon", function() InvokeCommF("BuyDragonTalon") end)
+SecShop:AddButton("Mua Electric Claw", function() InvokeCommF("BuyElectricClaw") end)
+SecShop:AddButton("Mua Sharkman Karate", function() InvokeCommF("BuySharkmanKarate") end)
+SecShop:AddButton("Mua Death Step", function() InvokeCommF("BuyDeathStep") end)
+SecShop:AddButton("Mua Superhuman", function() InvokeCommF("BuySuperhuman") end)
+SecShop:AddButton("Reset Điểm Chỉ Số (2,500 Fragments)", function() InvokeCommF("BlackbeardReward", "Refund", "2") end)
+SecShop:AddButton("Đổi Tộc Ngẫu Nhiên (3,000 Fragments)", function() InvokeCommF("BlackbeardReward", "Reroll", "2") end)
+
+-- [TAB 7]: DI CHUYỂN (ACP), ESP & LIQUID GLASS
+local TabMisc = CreateTab("Di Chuyển & Cài Đặt", "⚙️")
+
+local SecMob = TabMisc:AddSection("Di Chuyển ACP", "Tùy Chỉnh Tốc Độ, Nhảy Cao & Tự Giữ Khi Hồi Sinh")
+SecMob:AddSlider("Tốc độ chạy (WalkSpeed)", "CustomSpeed", 16, 350, false)
+SecMob:AddSlider("Độ cao nhảy (JumpPower)", "CustomJump", 50, 350, false)
+SecMob:AddSlider("Độ dài lướt (DashLength)", "CustomDash", 20, 250, false)
+SecMob:AddButton("✓ ACP — ÁP DỤNG & GIỮ SAU HỒI SINH", function()
+    Config.MobilityApplied = true
+    SaveConfig()
+    ApplyMobilitySettings()
+    ShowGlassToast("Đã áp dụng ACP & khóa giữ sau hồi sinh!")
+end)
+SecMob:AddButton("↺ Khôi phục thông số di chuyển mặc định", function()
+    Config.MobilityApplied = false
+    Config.CustomSpeed = 16
+    Config.CustomJump = 50
+    Config.CustomDash = 20
+    SaveConfig()
+    ApplyMobilitySettings()
+    ShowGlassToast("Đã khôi phục thông số mặc định")
+end)
+SecMob:AddToggle("Vô hạn Năng Lượng (Infinite Energy)", "InfiniteEnergy")
+SecMob:AddToggle("Đi trên mặt nước (Walk On Water)", "WalkOnWater")
+SecMob:AddToggle("Đi xuyên tường (NoClip)", "NoClip")
+
+local SecESP = TabMisc:AddSection("ESP & Cảnh Báo", "Hiển Thị 5 Lớp Kính Mờ & Báo Sự Kiện Hiếm")
+SecESP:AddToggle("Thông báo kính mờ khi xuất hiện Trái / Đảo Hiếm", "RareEventAlert")
+SecESP:AddToggle("ESP Người Chơi (Kèm Máu & Khoảng Cách)", "ESP_Players", UpdateESPAndAlerts)
+SecESP:AddToggle("ESP Trái Ác Quỷ", "ESP_Fruits", UpdateESPAndAlerts)
+SecESP:AddToggle("ESP Rương Tiền (Chests)", "ESP_Chests", UpdateESPAndAlerts)
+SecESP:AddToggle("ESP Boss Đang Xuất Hiện", "ESP_Bosses", UpdateESPAndAlerts)
+SecESP:AddToggle("ESP Đảo Hiếm (Mirage / Tiền Sử / Kitsune / Frozen)", "ESP_Islands", UpdateESPAndAlerts)
+
+local SecServer = TabMisc:AddSection("Server & FPS", "Chuyển Server Thông Minh & Tối Ưu Máy")
+SecServer:AddButton("Smart Server Hop (Tránh server đầy & server cũ)", function() SmartServerHop(false) end)
+SecServer:AddButton("Tìm Server Ít Người Nhất (Low Player Hop)", function() SmartServerHop(true) end)
+SecServer:AddButton("Vào Lại Server Hiện Tại (Rejoin)", function() TeleportService:TeleportToPlaceInstance(PlaceId, game.JobId, LocalPlayer) end)
+SecServer:AddToggle("Tự động Rejoin khi mất kết nối", "AutoRejoin")
+SecServer:AddToggle("Giảm Lag / Tăng FPS (Làm phẳng hiệu ứng)", "FPSBoost", function(state)
+    if state then
+        pcall(function()
+            Lighting.GlobalShadows = false
+            Lighting.FogEnd = 9e9
+            for _, v in ipairs(Workspace:GetDescendants()) do
+                if v:IsA("ParticleEmitter") or v:IsA("Trail") or v:IsA("Explosion") then
+                    v.Enabled = false
+                elseif v:IsA("BasePart") then
+                    v.Material = Enum.Material.SmoothPlastic
+                    v.CastShadow = false
+                end
+            end
+        end)
+        ShowGlassToast("Đã bật FPS Boost làm phẳng hiệu ứng")
+    end
+end)
+
+local SecTheme = TabMisc:AddSection("Liquid Glass", "Màu Kính Khúc Xạ & Quản Lý File Cấu Hình")
+SecTheme:AddDropdown("Sắc kính Liquid Glass", "Theme", {"Crystal Frost", "Aurora Rose", "Emerald Mist", "Amethyst Glass", "Pure Obsidian"}, function(val)
+    local th = Themes[val]
+    if th then
+        ActiveTheme = th
+        TitleLbl.TextColor3 = th.Accent
+        for _, g in ipairs(GlassRefractions) do
+            if g.Frame and g.Frame.Parent then
+                g.Frame.BackgroundColor3 = th.GlassBg
+            end
+            if g.SurfaceGrad and g.SurfaceGrad.Parent then
+                g.SurfaceGrad.Color = ColorSequence.new({
+                    ColorSequenceKeypoint.new(0.0, Color3.fromRGB(255, 255, 255)),
+                    ColorSequenceKeypoint.new(0.45, th.GlassBg),
+                    ColorSequenceKeypoint.new(1.0, Color3.fromRGB(8, 12, 20))
+                })
+            end
+            if g.RimGrad and g.RimGrad.Parent then
+                g.RimGrad.Color = ColorSequence.new({
+                    ColorSequenceKeypoint.new(0.0, Color3.fromRGB(255, 255, 255)),
+                    ColorSequenceKeypoint.new(0.5, th.Accent),
+                    ColorSequenceKeypoint.new(1.0, Color3.fromRGB(255, 255, 255))
+                })
+            end
+        end
+        SaveConfig()
+        ShowGlassToast("Đã đổi sắc kính: " .. val)
+    end
+end)
+SecTheme:AddButton("Lưu Cấu Hình Ngay (MaoPhac_v9_Config.json)", function()
+    SaveConfig()
+    ShowGlassToast("Đã lưu cấu hình thành công!")
+end)
+SecTheme:AddButton("Khôi Phục Toàn Bộ Cài Đặt Gốc (Reset Default)", function()
+    for k, v in pairs(DefaultConfig) do
+        Config[k] = v
+    end
+    SaveConfig()
+    ApplyMobilitySettings()
+    ShowGlassToast("Đã khôi phục toàn bộ cài đặt gốc")
+end)
+SecTheme:AddButton("Đóng & Tắt Toàn Bộ Script", function()
+    getgenv().MaoPhacV9_Cleanup()
+end)
+
+-- Áp dụng cấu hình & hiển thị thông báo khởi chạy
+ApplyMobilitySettings()
+ShowGlassToast("MaoPhac v9 Pure Liquid Glass đã tải xong!")
+
+getgenv().MaoPhacV9_Cleanup = function()
+    getgenv().MaoPhacV9_Stopped = true
+    ClearNavigation()
+    for _, conn in ipairs(Connections) do
+        pcall(function() conn:Disconnect() end)
+    end
+    pcall(function() ScreenGui:Destroy() end)
+    pcall(function() ESPFolder:Destroy() end)
+end
