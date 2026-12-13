@@ -1,0 +1,677 @@
+--====================================================================
+--  MaoPh4c ball v4 | Death Ball (Roblox)
+--  Features: Auto Parry (Tự Động Đánh Khi Banh Tới),
+--            Toggleable Menu + Floating Hide/Show Pill Button,
+--            Anti-Lag / FPS Booster
+--====================================================================
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local VirtualInputManager = game:GetService("VirtualInputManager")
+local Stats = game:GetService("Stats")
+local Workspace = game:GetService("Workspace")
+local Lighting = game:GetService("Lighting")
+
+local LocalPlayer = Players.LocalPlayer
+local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
+
+--// Configuration State
+local Config = {
+    AutoParry = true,
+    CloseRangeParry = true,   -- Vẫn đánh chuẩn khi banh áp sát / đứng gần
+    CurveParry = true,        -- Bắt cả banh xoáy / bẻ góc
+    ParryCooldown = 0.035,    -- Giãn cách giữa 2 nhịp đánh (mặc định 35ms)
+    BaseDistance = 17,        -- Khoảng cách đánh cơ bản (studs)
+    AntiLagActive = false,
+    MenuOpen = true
+}
+
+--// Clean up previous instance if re-executed
+local ExistingUI = PlayerGui:FindFirstChild("MaoPh4cBall_UI")
+if ExistingUI then
+    ExistingUI:Destroy()
+end
+
+--====================================================================
+--  1. AUTO PARRY: TỰ ĐỘNG ĐÁNH KHI BANH TỚI
+--====================================================================
+local LastParryTime = 0
+local CachedBalls = {}
+local LastBallScan = 0
+local PrevBallPositions = {}
+
+local function GetPing()
+    local success, ping = pcall(function()
+        return Stats.Network.ServerStatsItem["Data Ping"]:GetValue()
+    end)
+    return (success and ping) or 50
+end
+
+local function IsBallPart(inst)
+    if not inst or not inst.Parent then return false end
+    if inst:IsA("BasePart") then
+        local nameLower = string.lower(inst.Name)
+        if nameLower == "ball" or nameLower == "gameball" or nameLower == "deathball" or string.find(nameLower, "ball", 1, true) then
+            if inst.Size.Magnitude >= 1.5 and inst.Size.Magnitude <= 65 then
+                return true
+            end
+        end
+        if inst:GetAttribute("IsBall") or inst:GetAttribute("Ball") then
+            return true
+        end
+    end
+    return false
+end
+
+local function GetActiveBalls()
+    local now = os.clock()
+    if now - LastBallScan < 0.08 and #CachedBalls > 0 then
+        local alive = {}
+        for _, b in ipairs(CachedBalls) do
+            if b and b.Parent and b:IsDescendantOf(Workspace) then
+                table.insert(alive, b)
+            end
+        end
+        CachedBalls = alive
+        if #CachedBalls > 0 then
+            return CachedBalls
+        end
+    end
+
+    LastBallScan = now
+    local results = {}
+
+    for _, obj in ipairs(Workspace:GetChildren()) do
+        if IsBallPart(obj) then
+            table.insert(results, obj)
+        elseif obj:IsA("Model") then
+            local modelLower = string.lower(obj.Name)
+            if modelLower == "ball" or modelLower == "gameball" or string.find(modelLower, "ball", 1, true) then
+                local mainPart = obj.PrimaryPart or obj:FindFirstChildWhichIsA("BasePart")
+                if mainPart then
+                    table.insert(results, mainPart)
+                end
+            else
+                for _, child in ipairs(obj:GetChildren()) do
+                    if IsBallPart(child) then
+                        table.insert(results, child)
+                    end
+                end
+            end
+        end
+    end
+
+    if #results == 0 then
+        for _, desc in ipairs(Workspace:GetDescendants()) do
+            if IsBallPart(desc) then
+                table.insert(results, desc)
+                if #results >= 6 then break end
+            end
+        end
+    end
+
+    CachedBalls = results
+    return CachedBalls
+end
+
+local function HasOtherPlayerTarget(ball)
+    local attr = ball:GetAttribute("Target") or ball:GetAttribute("CurrentTarget") or ball:GetAttribute("PlayerTarget")
+    if attr ~= nil and tostring(attr) ~= "" and tostring(attr) ~= LocalPlayer.Name and tostring(attr) ~= tostring(LocalPlayer.UserId) then
+        return true
+    end
+
+    local targetChild = ball:FindFirstChild("Target") or ball:FindFirstChild("CurrentTarget")
+    if targetChild then
+        if targetChild:IsA("StringValue") and targetChild.Value ~= "" and targetChild.Value ~= LocalPlayer.Name then
+            return true
+        elseif targetChild:IsA("ObjectValue") and targetChild.Value ~= nil and targetChild.Value ~= LocalPlayer.Character then
+            return true
+        end
+    end
+
+    return false
+end
+
+local function IsAimedAtMe(ball)
+    local attr = ball:GetAttribute("Target") or ball:GetAttribute("CurrentTarget") or ball:GetAttribute("PlayerTarget")
+    if attr ~= nil then
+        local s = tostring(attr)
+        if s == LocalPlayer.Name or s == tostring(LocalPlayer.UserId) then
+            return true
+        end
+    end
+
+    local targetChild = ball:FindFirstChild("Target") or ball:FindFirstChild("CurrentTarget")
+    if targetChild then
+        if targetChild:IsA("StringValue") and targetChild.Value == LocalPlayer.Name then
+            return true
+        elseif targetChild:IsA("ObjectValue") and targetChild.Value == LocalPlayer.Character then
+            return true
+        end
+    end
+
+    local highlight = ball:FindFirstChildWhichIsA("Highlight") or (ball.Parent and ball.Parent:FindFirstChildWhichIsA("Highlight"))
+    if highlight and highlight.Enabled then
+        local c = highlight.FillColor
+        if c.R > 0.65 and c.G < 0.4 and c.B < 0.4 then
+            return true
+        end
+    end
+
+    if ball:IsA("BasePart") then
+        local c = ball.Color
+        if c.R > 0.72 and c.G < 0.35 and c.B < 0.35 then
+            return true
+        end
+    end
+
+    -- Nếu không có mục tiêu của người khác được chỉ rõ thì vẫn cho phép đánh khi banh lao tới
+    if not HasOtherPlayerTarget(ball) then
+        return true
+    end
+
+    return false
+end
+
+local function GetBallVelocity(ball)
+    local vel = ball.AssemblyLinearVelocity
+    local now = os.clock()
+    local prev = PrevBallPositions[ball]
+
+    if prev and prev.pos and prev.time then
+        local elapsed = now - prev.time
+        if elapsed > 0.002 and elapsed < 0.25 then
+            local calcVel = (ball.Position - prev.pos) / elapsed
+            if calcVel.Magnitude > vel.Magnitude * 0.75 then
+                vel = calcVel
+            end
+        end
+    end
+
+    PrevBallPositions[ball] = { pos = ball.Position, time = now }
+    return vel
+end
+
+local function SwingParry()
+    local now = os.clock()
+    if now - LastParryTime < Config.ParryCooldown then
+        return
+    end
+    LastParryTime = now
+
+    -- Tự động nhấn phím F và click đánh để phản xạ tức thì
+    pcall(function()
+        VirtualInputManager:SendKeyEvent(true, Enum.KeyCode.F, false, game)
+        task.delay(0.015, function()
+            pcall(function()
+                VirtualInputManager:SendKeyEvent(false, Enum.KeyCode.F, false, game)
+            end)
+        end)
+    end)
+
+    pcall(function()
+        VirtualInputManager:SendMouseButtonEvent(0, 0, 0, true, game, 1)
+        task.delay(0.012, function()
+            pcall(function()
+                VirtualInputManager:SendMouseButtonEvent(0, 0, 0, false, game, 1)
+            end)
+        end)
+    end)
+end
+
+local function ShouldSwingAtBall(ball, root)
+    if not IsAimedAtMe(ball) then return false end
+
+    local ballPos = ball.Position
+    local rootPos = root.Position
+    local toPlayer = rootPos - ballPos
+    local distance = toPlayer.Magnitude
+    if distance <= 0.02 then return false end
+
+    local velocity = GetBallVelocity(ball)
+    local speed = velocity.Magnitude
+
+    -- Banh đứng cạnh hoặc áp sát gần người chơi
+    if Config.CloseRangeParry and distance <= 12 and speed >= 1.5 then
+        return true
+    end
+
+    if speed < 2.5 then return false end
+
+    local dirToPlayer = toPlayer.Unit
+    local approachSpeed = velocity:Dot(dirToPlayer)
+
+    -- Banh đang đi ra xa và không bật chế độ bắt banh xoáy thì bỏ qua
+    if approachSpeed <= -3 and not Config.CurveParry then
+        return false
+    end
+
+    -- Banh chỉ coi là đang "tới" nếu approachSpeed > 0 hoặc đang bật CurveParry khi banh ở gần
+    local effectiveSpeed = approachSpeed
+    if Config.CurveParry then
+        if approachSpeed <= 1 and distance > Config.BaseDistance * 1.15 then
+            return false
+        end
+        effectiveSpeed = math.max(approachSpeed, speed * 0.72)
+    else
+        if approachSpeed <= 1 then
+            return false
+        end
+    end
+
+    local pingSeconds = GetPing() / 1000
+    local parryRadius = Config.BaseDistance
+        + (effectiveSpeed * 0.32)
+        + (pingSeconds * effectiveSpeed * 1.35)
+
+    local timeToImpact = distance / math.max(effectiveSpeed, 1)
+
+    if distance <= parryRadius or timeToImpact <= (0.11 + pingSeconds) then
+        return true
+    end
+
+    return false
+end
+
+local ParryConnection = RunService.Heartbeat:Connect(function()
+    if not Config.AutoParry then return end
+
+    local char = LocalPlayer.Character
+    local root = char and char:FindFirstChild("HumanoidRootPart")
+    if not root then return end
+
+    local balls = GetActiveBalls()
+    if #balls == 0 then return end
+
+    for _, ball in ipairs(balls) do
+        if ball and ball.Parent and ball:IsDescendantOf(Workspace) then
+            if ShouldSwingAtBall(ball, root) then
+                SwingParry()
+                break
+            end
+        end
+    end
+end)
+
+--====================================================================
+--  2. GIẢM LAG & TĂNG FPS
+--====================================================================
+local DescendantConn = nil
+
+local function OptimizeInstance(inst)
+    if inst:IsA("ParticleEmitter") or inst:IsA("Trail") or inst:IsA("Smoke") or inst:IsA("Fire") or inst:IsA("Sparkles") then
+        inst.Enabled = false
+    elseif inst:IsA("Explosion") then
+        inst.BlastPressure = 0
+        inst.BlastRadius = 0
+    elseif inst:IsA("BasePart") then
+        inst.CastShadow = false
+        if inst.Material == Enum.Material.Neon or inst.Material == Enum.Material.Glass or inst.Material == Enum.Material.ForceField then
+            inst.Material = Enum.Material.SmoothPlastic
+        end
+    elseif inst:IsA("Decal") or inst:IsA("Texture") then
+        inst.Transparency = 1
+    end
+end
+
+local function SetAntiLag(enabled)
+    Config.AntiLagActive = enabled
+    if enabled then
+        pcall(function()
+            settings().Rendering.QualityLevel = Enum.QualityLevel.Level01
+        end)
+        Lighting.GlobalShadows = false
+        Lighting.FogEnd = 9e9
+        for _, effect in ipairs(Lighting:GetChildren()) do
+            if effect:IsA("PostEffect") then
+                effect.Enabled = false
+            end
+        end
+
+        task.spawn(function()
+            local descendants = Workspace:GetDescendants()
+            for i = 1, #descendants do
+                OptimizeInstance(descendants[i])
+                if i % 350 == 0 then
+                    task.wait()
+                end
+            end
+        end)
+
+        if not DescendantConn then
+            DescendantConn = Workspace.DescendantAdded:Connect(function(inst)
+                if Config.AntiLagActive then
+                    OptimizeInstance(inst)
+                end
+            end)
+        end
+    else
+        Lighting.GlobalShadows = true
+        for _, effect in ipairs(Lighting:GetChildren()) do
+            if effect:IsA("PostEffect") then
+                effect.Enabled = true
+            end
+        end
+    end
+end
+
+--====================================================================
+--  3. MENU CÓ BẬT/TẮT & NÚT ẨN/HIỆN ("MaoPh4c ball v4")
+--====================================================================
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "MaoPh4cBall_UI"
+ScreenGui.ResetOnSpawn = false
+ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+ScreenGui.Parent = PlayerGui
+
+-- Nút nổi bật/tắt ẩn hiện menu (dùng được cả trên điện thoại và máy tính)
+local ToggleMenuBtn = Instance.new("TextButton")
+ToggleMenuBtn.Name = "ToggleMenuBtn"
+ToggleMenuBtn.Size = UDim2.new(0, 118, 0, 32)
+ToggleMenuBtn.Position = UDim2.new(0, 14, 0.2, 0)
+ToggleMenuBtn.BackgroundColor3 = Color3.fromRGB(24, 28, 38)
+ToggleMenuBtn.Text = "Ẩn Menu"
+ToggleMenuBtn.TextColor3 = Color3.fromRGB(120, 210, 255)
+ToggleMenuBtn.Font = Enum.Font.GothamBold
+ToggleMenuBtn.TextSize = 12
+ToggleMenuBtn.Active = true
+ToggleMenuBtn.Parent = ScreenGui
+Instance.new("UICorner", ToggleMenuBtn).CornerRadius = UDim.new(0, 8)
+
+local ToggleStroke = Instance.new("UIStroke")
+ToggleStroke.Color = Color3.fromRGB(0, 170, 255)
+ToggleStroke.Thickness = 1.2
+ToggleStroke.Parent = ToggleMenuBtn
+
+local MainFrame = Instance.new("Frame")
+MainFrame.Name = "MainFrame"
+MainFrame.Size = UDim2.new(0, 316, 0, 395)
+MainFrame.Position = UDim2.new(0.5, -158, 0.3, 0)
+MainFrame.BackgroundColor3 = Color3.fromRGB(18, 20, 26)
+MainFrame.BorderSizePixel = 0
+MainFrame.Active = true
+MainFrame.Parent = ScreenGui
+Instance.new("UICorner", MainFrame).CornerRadius = UDim.new(0, 10)
+
+local MainStroke = Instance.new("UIStroke")
+MainStroke.Color = Color3.fromRGB(0, 170, 255)
+MainStroke.Thickness = 1.5
+MainStroke.Parent = MainFrame
+
+local TopBar = Instance.new("Frame")
+TopBar.Name = "TopBar"
+TopBar.Size = UDim2.new(1, 0, 0, 38)
+TopBar.BackgroundColor3 = Color3.fromRGB(25, 28, 36)
+TopBar.BorderSizePixel = 0
+TopBar.Parent = MainFrame
+Instance.new("UICorner", TopBar).CornerRadius = UDim.new(0, 10)
+
+local TitleLabel = Instance.new("TextLabel")
+TitleLabel.Size = UDim2.new(1, -96, 1, 0)
+TitleLabel.Position = UDim2.new(0, 12, 0, 0)
+TitleLabel.BackgroundTransparency = 1
+TitleLabel.Text = "⚡ MaoPh4c ball v4"
+TitleLabel.TextColor3 = Color3.fromRGB(240, 245, 255)
+TitleLabel.Font = Enum.Font.GothamBold
+TitleLabel.TextSize = 14
+TitleLabel.TextXAlignment = Enum.TextXAlignment.Left
+TitleLabel.Parent = TopBar
+
+-- Nút Ẩn Menu ngay trên thanh tiêu đề
+local HideBtn = Instance.new("TextButton")
+HideBtn.Size = UDim2.new(0, 38, 0, 24)
+HideBtn.Position = UDim2.new(1, -74, 0.5, -12)
+HideBtn.BackgroundColor3 = Color3.fromRGB(45, 52, 68)
+HideBtn.Text = "Ẩn"
+HideBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+HideBtn.Font = Enum.Font.GothamBold
+HideBtn.TextSize = 12
+HideBtn.Parent = TopBar
+Instance.new("UICorner", HideBtn).CornerRadius = UDim.new(0, 6)
+
+-- Nút Tắt hẳn script
+local CloseBtn = Instance.new("TextButton")
+CloseBtn.Size = UDim2.new(0, 28, 0, 24)
+CloseBtn.Position = UDim2.new(1, -32, 0.5, -12)
+CloseBtn.BackgroundColor3 = Color3.fromRGB(200, 55, 65)
+CloseBtn.Text = "X"
+CloseBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+CloseBtn.Font = Enum.Font.GothamBold
+CloseBtn.TextSize = 13
+CloseBtn.Parent = TopBar
+Instance.new("UICorner", CloseBtn).CornerRadius = UDim.new(0, 6)
+
+local StatsLabel = Instance.new("TextLabel")
+StatsLabel.Size = UDim2.new(1, -24, 0, 22)
+StatsLabel.Position = UDim2.new(0, 12, 0, 44)
+StatsLabel.BackgroundColor3 = Color3.fromRGB(26, 30, 40)
+StatsLabel.Text = "FPS: 60 | Ping: 45 ms | CD: 35ms"
+StatsLabel.TextColor3 = Color3.fromRGB(0, 220, 150)
+StatsLabel.Font = Enum.Font.GothamSemibold
+StatsLabel.TextSize = 11
+StatsLabel.Parent = MainFrame
+Instance.new("UICorner", StatsLabel).CornerRadius = UDim.new(0, 6)
+
+local Content = Instance.new("Frame")
+Content.Name = "Content"
+Content.Size = UDim2.new(1, -24, 1, -76)
+Content.Position = UDim2.new(0, 12, 0, 72)
+Content.BackgroundTransparency = 1
+Content.Parent = MainFrame
+
+local UIList = Instance.new("UIListLayout")
+UIList.Padding = UDim.new(0, 7)
+UIList.SortOrder = Enum.SortOrder.LayoutOrder
+UIList.Parent = Content
+
+local function CreateToggle(text, defaultState, callback)
+    local btn = Instance.new("TextButton")
+    btn.Size = UDim2.new(1, 0, 0, 35)
+    btn.BackgroundColor3 = Color3.fromRGB(28, 32, 42)
+    btn.Text = ""
+    btn.AutoButtonColor = false
+    btn.Parent = Content
+    Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 8)
+
+    local lbl = Instance.new("TextLabel")
+    lbl.Size = UDim2.new(1, -64, 1, 0)
+    lbl.Position = UDim2.new(0, 12, 0, 0)
+    lbl.BackgroundTransparency = 1
+    lbl.Text = text
+    lbl.TextColor3 = Color3.fromRGB(230, 235, 245)
+    lbl.Font = Enum.Font.GothamMedium
+    lbl.TextSize = 12
+    lbl.TextXAlignment = Enum.TextXAlignment.Left
+    lbl.Parent = btn
+
+    local badge = Instance.new("TextLabel")
+    badge.Size = UDim2.new(0, 46, 0, 22)
+    badge.Position = UDim2.new(1, -54, 0.5, -11)
+    badge.BackgroundColor3 = defaultState and Color3.fromRGB(0, 180, 110) or Color3.fromRGB(75, 80, 95)
+    badge.Text = defaultState and "BẬT" or "TẮT"
+    badge.TextColor3 = Color3.fromRGB(255, 255, 255)
+    badge.Font = Enum.Font.GothamBold
+    badge.TextSize = 11
+    badge.Parent = btn
+    Instance.new("UICorner", badge).CornerRadius = UDim.new(0, 6)
+
+    local state = defaultState
+    btn.MouseButton1Click:Connect(function()
+        state = not state
+        badge.BackgroundColor3 = state and Color3.fromRGB(0, 180, 110) or Color3.fromRGB(75, 80, 95)
+        badge.Text = state and "BẬT" or "TẮT"
+        callback(state)
+    end)
+end
+
+local function CreateAdjuster(labelText, minVal, maxVal, step, defaultVal, formatFn, callback)
+    local frame = Instance.new("Frame")
+    frame.Size = UDim2.new(1, 0, 0, 35)
+    frame.BackgroundColor3 = Color3.fromRGB(28, 32, 42)
+    frame.Parent = Content
+    Instance.new("UICorner", frame).CornerRadius = UDim.new(0, 8)
+
+    local val = defaultVal
+    local lbl = Instance.new("TextLabel")
+    lbl.Size = UDim2.new(1, -85, 1, 0)
+    lbl.Position = UDim2.new(0, 12, 0, 0)
+    lbl.BackgroundTransparency = 1
+    lbl.Text = labelText .. ": " .. formatFn(val)
+    lbl.TextColor3 = Color3.fromRGB(230, 235, 245)
+    lbl.Font = Enum.Font.GothamMedium
+    lbl.TextSize = 12
+    lbl.TextXAlignment = Enum.TextXAlignment.Left
+    lbl.Parent = frame
+
+    local minus = Instance.new("TextButton")
+    minus.Size = UDim2.new(0, 30, 0, 24)
+    minus.Position = UDim2.new(1, -72, 0.5, -12)
+    minus.BackgroundColor3 = Color3.fromRGB(45, 50, 65)
+    minus.Text = "-"
+    minus.TextColor3 = Color3.fromRGB(255, 255, 255)
+    minus.Font = Enum.Font.GothamBold
+    minus.TextSize = 14
+    minus.Parent = frame
+    Instance.new("UICorner", minus).CornerRadius = UDim.new(0, 6)
+
+    local plus = Instance.new("TextButton")
+    plus.Size = UDim2.new(0, 30, 0, 24)
+    plus.Position = UDim2.new(1, -36, 0.5, -12)
+    plus.BackgroundColor3 = Color3.fromRGB(0, 140, 220)
+    plus.Text = "+"
+    plus.TextColor3 = Color3.fromRGB(255, 255, 255)
+    plus.Font = Enum.Font.GothamBold
+    plus.TextSize = 14
+    plus.Parent = frame
+    Instance.new("UICorner", plus).CornerRadius = UDim.new(0, 6)
+
+    minus.MouseButton1Click:Connect(function()
+        val = math.max(minVal, tonumber(string.format("%.3f", val - step)))
+        lbl.Text = labelText .. ": " .. formatFn(val)
+        callback(val)
+    end)
+
+    plus.MouseButton1Click:Connect(function()
+        val = math.min(maxVal, tonumber(string.format("%.3f", val + step)))
+        lbl.Text = labelText .. ": " .. formatFn(val)
+        callback(val)
+    end)
+end
+
+CreateToggle("Auto Parry (Đánh Khi Banh Tới)", Config.AutoParry, function(v)
+    Config.AutoParry = v
+end)
+
+CreateToggle("Đánh Khi Banh Đứng Cạnh", Config.CloseRangeParry, function(v)
+    Config.CloseRangeParry = v
+end)
+
+CreateToggle("Bắt Cả Banh Xoáy", Config.CurveParry, function(v)
+    Config.CurveParry = v
+end)
+
+CreateToggle("Giảm Lag & Tăng FPS", Config.AntiLagActive, function(v)
+    SetAntiLag(v)
+end)
+
+CreateAdjuster("Cooldown Đánh", 0.015, 0.12, 0.005, Config.ParryCooldown, function(v)
+    return string.format("%.0f ms", v * 1000)
+end, function(v)
+    Config.ParryCooldown = v
+end)
+
+CreateAdjuster("Tầm Đánh Cơ Bản", 10, 38, 1, Config.BaseDistance, function(v)
+    return tostring(v)
+end, function(v)
+    Config.BaseDistance = v
+end)
+
+local Footer = Instance.new("TextLabel")
+Footer.Size = UDim2.new(1, 0, 0, 18)
+Footer.BackgroundTransparency = 1
+Footer.Text = "Bấm [Ẩn Menu] hoặc [RightShift] để ẩn/hiện menu"
+Footer.TextColor3 = Color3.fromRGB(140, 150, 170)
+Footer.Font = Enum.Font.Gotham
+Footer.TextSize = 11
+Footer.Parent = Content
+
+-- Kéo thả mượt cho cả Menu chính lẫn Nút Ẩn/Hiện Menu
+local function MakeDraggable(targetFrame)
+    local dragging, dragInput, dragStart, startPos
+    targetFrame.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = true
+            dragStart = input.Position
+            startPos = targetFrame.Position
+            input.Changed:Connect(function()
+                if input.UserInputState == Enum.UserInputState.End then
+                    dragging = false
+                end
+            end)
+        end
+    end)
+
+    targetFrame.InputChanged:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+            dragInput = input
+        end
+    end)
+
+    UserInputService.InputChanged:Connect(function(input)
+        if input == dragInput and dragging then
+            local delta = input.Position - dragStart
+            targetFrame.Position = UDim2.new(
+                startPos.X.Scale,
+                startPos.X.Offset + delta.X,
+                startPos.Y.Scale,
+                startPos.Y.Offset + delta.Y
+            )
+        end
+    end)
+end
+
+MakeDraggable(TopBar)
+MakeDraggable(ToggleMenuBtn)
+
+local function SetMenuVisibility(visible)
+    Config.MenuOpen = visible
+    MainFrame.Visible = visible
+    ToggleMenuBtn.Text = visible and "Ẩn Menu" or "Hiện Menu"
+end
+
+HideBtn.MouseButton1Click:Connect(function()
+    SetMenuVisibility(false)
+end)
+
+ToggleMenuBtn.MouseButton1Click:Connect(function()
+    SetMenuVisibility(not Config.MenuOpen)
+end)
+
+CloseBtn.MouseButton1Click:Connect(function()
+    Config.AutoParry = false
+    if ParryConnection then ParryConnection:Disconnect() end
+    if DescendantConn then DescendantConn:Disconnect() end
+    ScreenGui:Destroy()
+end)
+
+UserInputService.InputBegan:Connect(function(input, gameProcessed)
+    if not gameProcessed and input.KeyCode == Enum.KeyCode.RightShift then
+        SetMenuVisibility(not Config.MenuOpen)
+    end
+end)
+
+local frameCount = 0
+local lastTick = os.clock()
+RunService.RenderStepped:Connect(function()
+    if not ScreenGui.Parent then return end
+    frameCount += 1
+    local now = os.clock()
+    if now - lastTick >= 0.5 then
+        local fps = math.floor(frameCount / (now - lastTick))
+        local ping = math.floor(GetPing())
+        StatsLabel.Text = string.format("FPS: %d | Ping: %d ms | CD: %.0fms", fps, ping, Config.ParryCooldown * 1000)
+        frameCount = 0
+        lastTick = now
+    end
+end)
